@@ -1,7 +1,9 @@
+import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import NotificationBell from './NotificationBell'
 import Toaster from './Toaster'
+import { Button, Modal } from './ui'
 
 // Menu per role, mengikuti tugas di activity diagram
 const MENU = {
@@ -10,6 +12,7 @@ const MENU = {
     ['/fields', 'Stok Lapangan'],
     ['/transfers', 'Penerimaan Barang'],
     ['/usage', 'Pemakaian Harian'],
+    ['/ur', 'Status Permintaan (UR)'],
   ],
   operation1: [
     ['/', 'Dashboard'],
@@ -69,9 +72,28 @@ export default function Layout() {
   const navigate = useNavigate()
   const menu = MENU[user.role] || MENU.user
 
+  const [confirming, setConfirming] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
+
+  const closeConfirm = () => !loggingOut && setConfirming(false)
+
+  // Esc menutup modal konfirmasi
+  useEffect(() => {
+    if (!confirming) return
+    const onKey = (e) => e.key === 'Escape' && closeConfirm()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
   const handleLogout = async () => {
-    await logout()
-    navigate('/login', { replace: true })
+    setLoggingOut(true)
+    try {
+      await logout()
+    } finally {
+      setLoggingOut(false)
+      setConfirming(false)
+      navigate('/login', { replace: true })
+    }
   }
 
   return (
@@ -88,7 +110,7 @@ export default function Layout() {
               <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">{user.role_label}</span>
             </span>
             <button
-              onClick={handleLogout}
+              onClick={() => setConfirming(true)}
               className="rounded border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100"
             >
               Logout
@@ -96,6 +118,23 @@ export default function Layout() {
           </div>
         </div>
       </header>
+
+      {confirming && (
+        <Modal title="Keluar dari aplikasi?" onClose={closeConfirm}>
+          <p className="text-sm text-slate-600">
+            Anda akan keluar dari akun <span className="font-semibold text-slate-800">{user.name}</span> ({user.role_label}).
+            Data yang belum disimpan di halaman ini akan hilang.
+          </p>
+          <div className="mt-6 flex justify-end gap-2">
+            <Button variant="secondary" onClick={closeConfirm} disabled={loggingOut} autoFocus>
+              Batal
+            </Button>
+            <Button variant="danger" onClick={handleLogout} disabled={loggingOut}>
+              {loggingOut ? 'Keluar...' : 'Ya, Logout'}
+            </Button>
+          </div>
+        </Modal>
+      )}
 
       <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-4 md:flex-row md:gap-6 md:py-6">
         <nav className="flex gap-1 overflow-x-auto md:w-56 md:shrink-0 md:flex-col md:overflow-visible">

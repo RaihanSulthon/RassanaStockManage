@@ -40,7 +40,7 @@ class DashboardController extends Controller
                 }
                 break;
             case Role::Logistic:
-                $tasks[] = ['label' => 'UR menunggu evaluasi', 'count' => UserRequest::whereIn('warehouse_id', $mine)->where('status', RequestStatus::Submitted->value)->doesntHave('purchaseRequisition')->count(), 'url' => '/ur?status=submitted'];
+                $tasks[] = ['label' => 'UR menunggu evaluasi', 'count' => UserRequest::whereIn('warehouse_id', $mine)->where('status', RequestStatus::Submitted->value)->doesntHave('purchaseRequisition')->doesntHave('transfers')->count(), 'url' => '/ur?status=submitted'];
                 $tasks[] = ['label' => 'Selisih kiriman perlu ditindaklanjuti', 'count' => Transfer::whereIn('from_location_id', $mine)->whereHas('items', fn ($q) => $q->where('shortage_status', 'open'))->count(), 'url' => '/transfers?status=discrepancy'];
                 $tasks[] = ['label' => 'PO menunggu barang datang', 'count' => PurchaseOrder::whereIn('warehouse_id', $mine)->whereIn('status', [PoStatus::Sent->value, PoStatus::PartiallyReceived->value])->count(), 'url' => '/po?status=sent'];
                 $tasks[] = ['label' => 'PR masih draft', 'count' => PurchaseRequisition::whereIn('warehouse_id', $mine)->where('status', RequestStatus::Draft->value)->count(), 'url' => '/pr?status=draft'];

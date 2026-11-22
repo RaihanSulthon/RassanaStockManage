@@ -296,6 +296,15 @@ class PurchaseOrderController extends Controller
                 .($complete ? 'PO sudah diterima lengkap.' : 'Masih ada selisih dengan PO.');
             Notifier::role(Role::Purchasing, "Barang diterima: {$po->number}", $msg, "/po/{$po->id}");
             Notifier::role(Role::Finance, "Barang diterima: {$po->number}", $msg, "/po/{$po->id}");
+
+            // Lapangan yang meminta (lewat UR) diberi tahu, tanpa info stok gudang / harga.
+            if ($ur = $po->purchaseRequisition?->userRequest) {
+                Notifier::field($ur->field_id,
+                    ($complete ? 'Barang sudah sampai di gudang: ' : 'Sebagian barang sampai di gudang: ').$ur->number,
+                    ($complete ? 'Barang' : 'Sebagian barang')." untuk permintaan {$ur->number} sudah sampai di gudang {$po->warehouse->name}. "
+                        .'Menunggu dikirim ke lapangan oleh Logistic.',
+                    "/ur/{$ur->id}");
+            }
         });
 
         return response()->json(['data' => $this->present($this->load($purchaseOrder->refresh()), $actor)]);

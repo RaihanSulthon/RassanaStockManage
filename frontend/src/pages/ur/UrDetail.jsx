@@ -3,6 +3,7 @@ import LineItemsEditor, { newLine } from '../../components/LineItemsEditor'
 import { Alert, Button, Card, ExportButtons, Field, Info, PageHeader, StatusBadge, Stepper, Timeline, inputClass } from '../../components/ui'
 import { useAuth } from '../../context/AuthContext'
 import { formatDate, formatDateTime, formatQty, todayISO } from '../../lib/format'
+import { isFieldRole } from '../../lib/roles'
 import { useApi, useItems } from '../../lib/hooks'
 import { useDocument } from '../../lib/useDocument'
 
@@ -20,8 +21,22 @@ const toPayload = (f) => ({
   items: f.rows.filter((r) => r.item_id || r.quantity !== '').map((r) => ({ item_id: r.item_id, quantity: r.quantity, note: r.note || null })),
 })
 
-const STEPS = ['Operation membuat UR', 'Logistic mengevaluasi', 'Dibuatkan PR']
-const stepIndex = { draft: 0, submitted: 1, processed: 2 }
+// Lewat PR (barang dipesan ke vendor dulu) atau langsung dari stok gudang.
+const STEPS_PR = ['Operation membuat UR', 'Logistic mengevaluasi', 'Dibuatkan PR', 'Dipesan ke vendor', 'Barang sampai di gudang', 'Dikirim ke lapangan', 'Diterima lapangan']
+const STEP_PR = { draft: 0, submitted: 1, processing: 3, ordered: 4, arrived_partial: 4, arrived: 5, shipping: 6, discrepancy: 6, done: 7 }
+const STEPS_DIRECT = ['Operation membuat UR', 'Logistic mengevaluasi', 'Dikirim ke lapangan', 'Diterima lapangan']
+const STEP_DIRECT = { draft: 0, submitted: 1, shipping: 3, discrepancy: 3, done: 4 }
+
+const PROGRESS_NOTE = {
+  submitted: ['info', 'UR sedang dievaluasi Logistic gudang.'],
+  processing: ['info', 'Logistic sudah membuatkan PR. Barang sedang diproses untuk dipesan ke vendor.'],
+  ordered: ['info', 'Barang sudah dipesan ke vendor dan sedang menunggu kedatangan di gudang.'],
+  arrived_partial: ['warn', 'Sebagian barang sudah sampai di gudang, sisanya masih ditunggu dari vendor. Logistic akan mengirim ke lapangan.'],
+  arrived: ['ok', 'Barang sudah sampai di gudang. Menunggu Logistic mengirim ke lapangan.'],
+  shipping: ['info', 'Barang sedang dikirim ke lapangan. Catat jumlah yang diterima di menu Penerimaan Barang saat barang datang.'],
+  discrepancy: ['warn', 'Barang sudah diterima lapangan tetapi ada selisih. Logistic sedang menindaklanjuti.'],
+  done: ['ok', 'Barang sudah diterima lapangan.'],
+}
 
 export default function UrDetail() {
   const { id } = useParams()
@@ -52,7 +67,7 @@ export default function UrDetail() {
         title={isNew ? 'UR Baru' : `User Request ${doc.number}`}
         subtitle={!isNew && (
           <span className="flex items-center gap-2">
-            <StatusBadge status={doc.status} label={doc.status_label} /> {doc.field?.name} → Gudang {doc.warehouse?.name}
+            <StatusBadge status={doc.progress} label={doc.progress_label} /> {doc.field?.name} → Gudang {doc.warehouse?.name}
           </span>
         )}
       >
@@ -63,12 +78,21 @@ export default function UrDetail() {
 
       {!isNew && (
         <Card>
-          <Stepper steps={STEPS} current={stepIndex[doc.status]} done={doc.status === 'processed'} />
+          {(() => {
+            const viaPr = !!doc.purchase_requisition
+            const steps = viaPr ? STEPS_PR : STEPS_DIRECT
+            const current = (viaPr ? STEP_PR : STEP_DIRECT)[doc.progress] ?? 1
+            return <Stepper steps={steps} current={current} done={current >= steps.length} />
+          })()}
           <dl className="mt-3 grid gap-3 sm:grid-cols-4">
             <Info label="Dibuat oleh">{doc.creator?.name}</Info>
             <Info label="Dikirim">{formatDateTime(doc.submitted_at)}</Info>
             <Info label="Dibutuhkan tanggal">{formatDate(doc.needed_date)}</Info>
-            <Info label="PR">{doc.purchase_requisition ? <Link className="text-blue-600 hover:underline" to={`/pr/${doc.purchase_requisition.id}`}>{doc.purchase_requisition.number}</Link> : '-'}</Info>
+            <Info label="PR">
+              {!doc.purchase_requisition ? '-'
+                : isFieldRole(user.role) ? doc.purchase_requisition.number
+                  : <Link className="text-blue-600 hover:underline" to={`/pr/${doc.purchase_requisition.id}`}>{doc.purchase_requisition.number}</Link>}
+            </Info>
           </dl>
           {doc.transfers?.length > 0 && (
             <div className="mt-3 text-sm text-slate-600">
@@ -83,7 +107,7 @@ export default function UrDetail() {
 
       <Card>
         <Alert kind={d.message?.kind}>{d.message?.text}</Alert>
-        {!isNew && !can.update && !can.create_pr && <Alert kind="info">UR ini hanya bisa dilihat pada tahap sekarang.</Alert>}
+        {!isNew && PROGRESS_NOTE[doc.progress] && <Alert kind={PROGRESS_NOTE[doc.progress][0]}>{PROGRESS_NOTE[doc.progress][1]}</Alert>}
 
         <div className="mb-4 grid gap-3 sm:grid-cols-3">
           {isNew && fields.length > 1 && (

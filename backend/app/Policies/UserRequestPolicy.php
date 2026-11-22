@@ -7,7 +7,7 @@ use App\Enums\Role;
 use App\Models\User;
 use App\Models\UserRequest;
 
-/** UR dibuat Operation1 (lapangan), dievaluasi Logistic (gudang induk). */
+/** UR dibuat Operation1 (lapangan), dievaluasi Logistic (gudang induk). User lapangan hanya memantau. */
 class UserRequestPolicy
 {
     public function create(User $actor): bool
@@ -19,6 +19,7 @@ class UserRequestPolicy
     {
         return ($actor->role->isPrivileged() && $ur->status !== RequestStatus::Draft)
             || ($actor->hasRole(Role::Operation1) && $actor->isAssignedTo($ur->field_id))
+            || ($actor->hasRole(Role::User) && $actor->isAssignedTo($ur->field_id) && $ur->status !== RequestStatus::Draft)
             || ($actor->hasRole(Role::Logistic) && $actor->isAssignedTo($ur->warehouse_id) && $ur->status !== RequestStatus::Draft);
     }
 

@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
-/** UR (User Request): Operation1 (lapangan) -> Logistic (gudang induk). */
+/** UR (User Request): Operation1 (lapangan) -> Logistic (gudang induk). User lapangan bisa memantau progresnya. */
 class UserRequestController extends Controller
 {
     use PresentsDocuments;
@@ -31,19 +31,21 @@ class UserRequestController extends Controller
         $search = trim((string) ($f['search'] ?? ''));
 
         $query = UserRequest::query()
-            ->with(['field:id,name,type', 'warehouse:id,name,type', 'creator:id,name', 'purchaseRequisition:id,user_request_id,number,status'])
+            ->with(['field:id,name,type', 'warehouse:id,name,type', 'creator:id,name', 'purchaseRequisition:id,user_request_id,number,status',
+                'purchaseRequisition.purchaseOrder:id,purchase_requisition_id,status', 'transfers:id,user_request_id,status'])
             ->withCount('items');
 
         match (true) {
             $actor->hasRole(Role::Operation1) => $query->whereIn('field_id', $actor->assignedLocationIds()),
             $actor->hasRole(Role::Logistic) => $query->whereIn('warehouse_id', $actor->assignedLocationIds())
                 ->where('status', '!=', RequestStatus::Draft->value),
-            $actor->hasRole(Role::User) => $query->whereRaw('1 = 0'),
+            $actor->hasRole(Role::User) => $query->whereIn('field_id', $actor->assignedLocationIds())
+                ->where('status', '!=', RequestStatus::Draft->value),
             default => $query->where('status', '!=', RequestStatus::Draft->value),
         };
 
         $urs = $query
-            ->when($f['status'] ?? null, fn ($q, $v) => $q->where('status', $v))
+            ->when($f['status'] ?? null, fn ($q, $v) => $q->whereProgress($v))
             ->when($f['date_from'] ?? null, fn ($q, $v) => $q->whereDate('created_at', '>=', $v))
             ->when($f['date_to'] ?? null, fn ($q, $v) => $q->whereDate('created_at', '<=', $v))
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('number', 'ilike', "%{$search}%")
@@ -147,7 +149,7 @@ class UserRequestController extends Controller
 
         return (new DocumentExport('User Request (UR)', $ur->number))
             ->meta('Nomor UR', $ur->number)
-            ->meta('Status', $ur->status->labelFor('ur'))
+            ->meta('Status', $ur->progressLabel())
             ->meta('Lapangan', $ur->field->name)
             ->meta('Gudang', $ur->warehouse->name)
             ->meta('Dibuat oleh', $ur->creator->name)
@@ -196,7 +198,8 @@ class UserRequestController extends Controller
     private function load(UserRequest $ur): UserRequest
     {
         return $ur->load(['items.item', 'field', 'warehouse', 'creator:id,name',
-            'purchaseRequisition:id,user_request_id,number,status', 'transfers:id,user_request_id,number,status', 'logs.user']);
+            'purchaseRequisition:id,user_request_id,number,status', 'purchaseRequisition.purchaseOrder:id,purchase_requisition_id,status',
+            'transfers:id,user_request_id,number,status', 'logs.user']);
     }
 
     private function present(UserRequest $ur, User $actor, bool $full = true): array
@@ -206,6 +209,8 @@ class UserRequestController extends Controller
             'number' => $ur->number,
             'status' => $ur->status->value,
             'status_label' => $ur->status->labelFor('ur'),
+            'progress' => $ur->progress(),
+            'progress_label' => $ur->progressLabel(),
             'field' => $this->locationRef($ur->field),
             'warehouse' => $this->locationRef($ur->warehouse),
             'needed_date' => $ur->needed_date?->toDateString(),

@@ -20,6 +20,16 @@ class Notifier
         static::users($users, $title, $message, $url);
     }
 
+    /** Operation1 & User yang ditugaskan di satu lapangan. */
+    public static function field(int $fieldId, string $title, string $message, string $url): void
+    {
+        $users = User::whereIn('role', [Role::Operation1->value, Role::User->value])
+            ->whereHas('locations', fn ($l) => $l->where('locations.id', $fieldId))
+            ->get();
+
+        static::users($users, $title, $message, $url);
+    }
+
     public static function users(iterable $users, string $title, string $message, string $url): void
     {
         $users = collect($users)->filter()->unique('id');

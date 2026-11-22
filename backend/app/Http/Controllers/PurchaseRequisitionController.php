@@ -140,8 +140,8 @@ class PurchaseRequisitionController extends Controller
             if ($pr->userRequest) {
                 $pr->userRequest->update(['status' => RequestStatus::Processed, 'processed_at' => now()]);
                 $pr->userRequest->addLog($actor, 'processed', ['pr' => $pr->number]);
-                Notifier::users([$pr->userRequest->creator], "UR {$pr->userRequest->number} diproses",
-                    "Permintaan Anda sudah dibuatkan {$pr->number} oleh {$actor->name}.", "/ur/{$pr->userRequest->id}");
+                Notifier::field($pr->userRequest->field_id, "UR {$pr->userRequest->number} diproses",
+                    'Logistic sudah membuatkan PR untuk permintaan ini. Barang akan dipesan ke vendor.', "/ur/{$pr->userRequest->id}");
             }
 
             Notifier::role(Role::Purchasing, "PR baru: {$pr->number}",
