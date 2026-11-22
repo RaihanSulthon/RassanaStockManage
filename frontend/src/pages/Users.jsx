@@ -17,6 +17,9 @@ export default function Users() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [roleFilter, setRoleFilter] = useState('') // '' = semua role
+  const [locationFilter, setLocationFilter] = useState('')
+  const [roleCounts, setRoleCounts] = useState({})
   const [loading, setLoading] = useState(true)
   const [pageError, setPageError] = useState('')
 
@@ -38,15 +41,32 @@ export default function Users() {
     setLoading(true)
     setPageError('')
     try {
-      const res = await api.get('/users', { params: { page, search: debouncedSearch } })
+      const res = await api.get('/users', {
+        params: { page, search: debouncedSearch, role: roleFilter || undefined, location_id: locationFilter || undefined },
+      })
       setUsers(res.data.data)
       setMeta(res.data.meta)
+      setRoleCounts(res.data.role_counts || {})
     } catch (err) {
       setPageError(err.response?.data?.message || 'Gagal memuat data user.')
     } finally {
       setLoading(false)
     }
-  }, [page, debouncedSearch])
+  }, [page, debouncedSearch, roleFilter, locationFilter])
+
+  const totalCount = Object.values(roleCounts).reduce((a, b) => a + b, 0)
+  const warehouses = allLocations.filter((l) => l.type === 'warehouse')
+  const changeRole = (r) => {
+    setRoleFilter(r)
+    setPage(1)
+  }
+  const resetFilters = () => {
+    setSearch('')
+    setRoleFilter('')
+    setLocationFilter('')
+    setPage(1)
+  }
+  const filtered = roleFilter || locationFilter || search
 
   useEffect(() => {
     fetchUsers()
@@ -122,6 +142,55 @@ export default function Users() {
         </div>
       </div>
 
+      {/* Filter: tab role (urut sesuai alur kerja) + lokasi */}
+      <div className="mb-4 flex flex-wrap items-center gap-2 border-b pb-3">
+        <div className="flex flex-wrap gap-1">
+          {[['', 'Semua', totalCount], ...Object.keys(ROLE_LABELS).map((r) => [r, ROLE_LABELS[r], roleCounts[r] ?? 0])].map(([value, label, count]) => (
+            <button
+              key={value || 'all'}
+              onClick={() => changeRole(value)}
+              className={`inline-flex items-center gap-1.5 rounded-full py-1 pr-1.5 pl-3 text-sm font-medium ${
+                roleFilter === value ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {label}
+              <span
+                className={`min-w-5 rounded-full px-1.5 text-center text-xs leading-5 font-semibold ${
+                  roleFilter === value ? 'bg-white text-slate-900' : 'bg-white text-slate-500'
+                }`}
+              >
+                {count}
+              </span>
+            </button>
+          ))}
+        </div>
+        <select
+          value={locationFilter}
+          onChange={(e) => {
+            setLocationFilter(e.target.value)
+            setPage(1)
+          }}
+          className="ml-auto rounded border border-slate-300 px-2 py-1.5 text-sm"
+        >
+          <option value="">Semua lokasi</option>
+          {warehouses.map((w) => (
+            <optgroup key={w.id} label={`Gudang ${w.name}`}>
+              <option value={w.id}>Gudang {w.name} + semua lapangannya</option>
+              {allLocations
+                .filter((l) => l.type === 'field' && l.parent?.id === w.id)
+                .map((l) => (
+                  <option key={l.id} value={l.id}>— {l.name}</option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
+        {filtered && (
+          <button onClick={resetFilters} className="text-sm text-blue-600 hover:underline">
+            Reset filter
+          </button>
+        )}
+      </div>
+
       {pageError && <div className="mb-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700">{pageError}</div>}
 
       <div className="overflow-x-auto">
@@ -145,7 +214,7 @@ export default function Users() {
             ) : users.length === 0 ? (
               <tr>
                 <td colSpan={5} className="py-6 text-center text-slate-500">
-                  Tidak ada data.
+                  {filtered ? 'Tidak ada user yang cocok dengan filter.' : 'Tidak ada data.'}
                 </td>
               </tr>
             ) : (

@@ -59,7 +59,7 @@ class DashboardController extends Controller
                 break;
             case Role::Admin:
                 $tasks[] = ['label' => 'PO menunggu approval', 'count' => PurchaseOrder::where('status', PoStatus::PendingApproval->value)->count(), 'url' => '/po?status=pending_approval', 'info' => true];
-                $tasks[] = ['label' => 'Akun Logistic/Operation/User belum punya lokasi', 'count' => \App\Models\User::whereIn('role', [Role::Logistic->value, Role::Operation1->value, Role::User->value])->doesntHave('locations')->count(), 'url' => '/users'];
+                $tasks[] = ['label' => 'Akun Logistic/Operation/Kitchen belum punya lokasi', 'count' => \App\Models\User::whereIn('role', [Role::Logistic->value, Role::Operation1->value, Role::User->value])->doesntHave('locations')->count(), 'url' => '/users'];
                 break;
         }
 

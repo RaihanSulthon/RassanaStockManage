@@ -9,6 +9,7 @@ import { Button, Modal } from './ui'
 const MENU = {
   user: [
     ['/', 'Dashboard'],
+    ['/grafik', 'Grafik & Analitik'],
     ['/fields', 'Stok Lapangan'],
     ['/transfers', 'Penerimaan Barang'],
     ['/usage', 'Pemakaian Harian'],
@@ -16,6 +17,7 @@ const MENU = {
   ],
   operation1: [
     ['/', 'Dashboard'],
+    ['/grafik', 'Grafik & Analitik'],
     ['/fields', 'Stok Lapangan'],
     ['/transfers', 'Penerimaan Barang'],
     ['/usage', 'Pemakaian Harian'],
@@ -23,6 +25,7 @@ const MENU = {
   ],
   logistic: [
     ['/', 'Dashboard'],
+    ['/grafik', 'Grafik & Analitik'],
     ['/warehouses', 'Gudang'],
     ['/receipts', 'Penerimaan Vendor'],
     ['/transfers', 'Pengiriman ke Lapangan'],
@@ -32,6 +35,7 @@ const MENU = {
   ],
   purchasing: [
     ['/', 'Dashboard'],
+    ['/grafik', 'Grafik & Analitik'],
     ['/warehouses', 'Gudang'],
     ['/pr', 'PR Masuk'],
     ['/po', 'Purchase Order (PO)'],
@@ -41,6 +45,7 @@ const MENU = {
   ],
   finance: [
     ['/', 'Dashboard'],
+    ['/grafik', 'Grafik & Analitik'],
     ['/warehouses', 'Gudang'],
     ['/po', 'Approval PO'],
     ['/receipts', 'Penerimaan Vendor'],
@@ -49,6 +54,7 @@ const MENU = {
   ],
   admin: [
     ['/', 'Dashboard'],
+    ['/grafik', 'Grafik & Analitik'],
     ['/warehouses', 'Gudang'],
     ['/usage', 'Pemakaian Harian'],
     ['/ur', 'UR'],

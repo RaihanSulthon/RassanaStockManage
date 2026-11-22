@@ -91,14 +91,19 @@ class StockService
      */
     public static function report(Location $location, string $from, string $to): Collection
     {
+        // Pembatalan pemakaian tidak dihitung sebagai "masuk", tetapi mengurangi "keluar"
+        // (pemakaian yang dibatalkan dianggap tidak pernah terjadi). Pembatalan selalu
+        // bertanggal sama dengan pemakaiannya, jadi "keluar" tidak bisa negatif.
+        $cancel = MovementType::UsageCancel->value;
         $sums = DB::table('stock_movements')
             ->where('location_id', $location->id)
             ->whereDate('movement_date', '<=', $to)
             ->groupBy('item_id')
-            ->selectRaw('item_id,
+            ->selectRaw("item_id,
                 sum(case when movement_date < ? then quantity else 0 end) as opening,
-                sum(case when movement_date >= ? and quantity > 0 then quantity else 0 end) as qty_in,
-                sum(case when movement_date >= ? and quantity < 0 then -quantity else 0 end) as qty_out', [$from, $from, $from])
+                sum(case when movement_date >= ? and quantity > 0 and type <> '{$cancel}' then quantity else 0 end) as qty_in,
+                sum(case when movement_date >= ? and quantity < 0 then -quantity
+                         when movement_date >= ? and type = '{$cancel}' then -quantity else 0 end) as qty_out", [$from, $from, $from, $from])
             ->get()
             ->keyBy('item_id');
 

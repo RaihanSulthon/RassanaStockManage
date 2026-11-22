@@ -117,10 +117,11 @@ export default function Usage() {
       <Card>
         {!canCreate && <Alert kind={message?.kind}>{message?.text}</Alert>}
         <h2 className="mb-3 font-semibold text-slate-800">Riwayat pemakaian</h2>
+        {list.error && <Alert>Riwayat gagal dimuat: {list.error}</Alert>}
         <Table
           loading={list.loading}
           rows={list.data?.data}
-          empty="Belum ada pemakaian."
+          empty={list.error ? '-' : 'Belum ada pemakaian.'}
           columns={[
             { label: 'Nomor', render: (u) => <span className="font-medium">{u.number}</span> },
             { label: 'Tanggal', render: (u) => formatDate(u.usage_date) },

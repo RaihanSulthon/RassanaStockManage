@@ -31,7 +31,7 @@ enum Role: string
             self::Finance => 'Finance',
             self::Logistic => 'Logistic',
             self::Operation1 => 'Operation1',
-            self::User => 'User',
+            self::User => 'Kitchen',
         };
     }
 

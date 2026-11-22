@@ -1,5 +1,7 @@
+import { Suspense, lazy } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
+import LazyBoundary from './components/LazyBoundary'
 import ProtectedRoute from './components/ProtectedRoute'
 import Dashboard from './pages/Dashboard'
 import FieldDetail from './pages/fields/FieldDetail'
@@ -22,6 +24,10 @@ import WarehouseDetail from './pages/warehouses/WarehouseDetail'
 import WarehouseList from './pages/warehouses/WarehouseList'
 import { ROLES } from './lib/roles'
 
+// Halaman grafik dimuat terpisah (library chart cukup besar).
+// Catatan: jangan pakai kata "analytics" di nama file/URL — diblokir ad-blocker.
+const GrafikPage = lazy(() => import('./pages/grafik/GrafikPage'))
+
 const { ADMIN, PURCHASING, FINANCE, LOGISTIC, OPERATION1, USER } = ROLES
 
 // Pembatasan route hanya untuk UX; hak akses sebenarnya ditegakkan di BE.
@@ -33,6 +39,18 @@ function App() {
       <Route element={<ProtectedRoute />}>
         <Route element={<Layout />}>
           <Route path="/" element={<Dashboard />} />
+          {/* Grafik: semua role; isi & hak akses per tab dicek di backend */}
+          <Route
+            path="/grafik"
+            element={
+              <LazyBoundary>
+                <Suspense fallback={<div className="rounded-lg bg-white p-6 shadow">Memuat grafik...</div>}>
+                  <GrafikPage />
+                </Suspense>
+              </LazyBoundary>
+            }
+          />
+          <Route path="/analytics" element={<Navigate to="/grafik" replace />} />
 
           {/* Stok lapangan langsung (tanpa lewat gudang): User & Operation1. Mereka tidak bisa melihat gudang. */}
           <Route element={<ProtectedRoute roles={[USER, OPERATION1]} redirectTo="/warehouses" />}>
@@ -67,10 +85,13 @@ function App() {
             <Route path="/receipts/:id" element={<ReceiptDetail />} />
           </Route>
 
-          <Route element={<ProtectedRoute roles={[OPERATION1, LOGISTIC, ADMIN, PURCHASING, FINANCE]} />}>
+          {/* UR: dibuat Operation1, dievaluasi Logistic, dipantau Kitchen (USER) & role lain. */}
+          <Route element={<ProtectedRoute roles={[USER, OPERATION1, LOGISTIC, ADMIN, PURCHASING, FINANCE]} />}>
             <Route path="/ur" element={<UrList />} />
-            <Route path="/ur/new" element={<UrDetail />} />
             <Route path="/ur/:id" element={<UrDetail />} />
+          </Route>
+          <Route element={<ProtectedRoute roles={[OPERATION1]} redirectTo="/ur" />}>
+            <Route path="/ur/new" element={<UrDetail />} />
           </Route>
 
           <Route element={<ProtectedRoute roles={[LOGISTIC, ADMIN, PURCHASING, FINANCE]} />}>

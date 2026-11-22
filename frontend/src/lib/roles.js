@@ -13,7 +13,7 @@ export const ROLE_LABELS = {
   finance: 'Finance',
   logistic: 'Logistic',
   operation1: 'Operation1',
-  user: 'User',
+  user: 'Kitchen',
 }
 
 // Hanya Admin yang mengelola akun (mirror aturan di BE)

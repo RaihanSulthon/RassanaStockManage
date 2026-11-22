@@ -23,19 +23,40 @@ class UserController extends Controller
         Gate::authorize('viewAny', User::class);
 
         $search = trim((string) $request->query('search', ''));
+        $role = Role::tryFrom((string) $request->query('role', ''));
+        $locationId = (int) $request->query('location_id', 0);
 
-        $users = User::query()
-            ->with('locations:id,name,type')
+        // Gudang = akun yang ditugaskan di gudang itu + lapangan-lapangan di bawahnya.
+        $locationIds = $locationId
+            ? Location::where('id', $locationId)->orWhere('parent_id', $locationId)->pluck('id')
+            : null;
+
+        $base = User::query()
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('name', 'ilike', "%{$search}%")
                         ->orWhere('email', 'ilike', "%{$search}%");
                 });
             })
-            ->orderBy('id')
-            ->paginate(10);
+            ->when($locationIds, fn ($q, $ids) => $q->whereHas('locations', fn ($l) => $l->whereIn('locations.id', $ids)));
 
-        return UserResource::collection($users);
+        // Jumlah per role (mengikuti pencarian & lokasi) untuk tab filter.
+        $counts = (clone $base)->selectRaw('role, count(*) as total')->groupBy('role')->pluck('total', 'role');
+
+        // Urutan role mengikuti alur kerja: Admin, Purchasing, Finance, Logistic, Operation1, User.
+        $order = collect(Role::cases())->map(fn ($r, $i) => "WHEN '{$r->value}' THEN {$i}")->implode(' ');
+
+        $users = $base
+            ->with('locations:id,name,type')
+            ->when($role, fn ($q, $r) => $q->where('role', $r->value))
+            ->orderByRaw("CASE role {$order} ELSE 99 END")
+            ->orderBy('name')
+            ->paginate(10)
+            ->withQueryString();
+
+        return UserResource::collection($users)->additional([
+            'role_counts' => collect(Role::cases())->mapWithKeys(fn ($r) => [$r->value => (int) ($counts[$r->value] ?? 0)]),
+        ]);
     }
 
     public function store(Request $request): JsonResponse
@@ -154,11 +175,11 @@ class UserController extends Controller
         $valid = Location::whereIn('id', $ids)->where('type', $type->value)->pluck('id')->all();
         if (count($valid) !== count(array_unique($ids))) {
             throw ValidationException::withMessages(['location_ids' => [
-                $type === LocationType::Warehouse ? 'Logistic hanya bisa ditugaskan ke gudang.' : 'Operation dan User hanya bisa ditugaskan ke lapangan.',
+                $type === LocationType::Warehouse ? 'Logistic hanya bisa ditugaskan ke gudang.' : 'Operation dan Kitchen hanya bisa ditugaskan ke lapangan.',
             ]]);
         }
         if ($role === Role::User->value && count($valid) > 1) {
-            throw ValidationException::withMessages(['location_ids' => ['User hanya bisa ditugaskan ke satu lapangan.']]);
+            throw ValidationException::withMessages(['location_ids' => ['Kitchen hanya bisa ditugaskan ke satu lapangan.']]);
         }
 
         return $valid;

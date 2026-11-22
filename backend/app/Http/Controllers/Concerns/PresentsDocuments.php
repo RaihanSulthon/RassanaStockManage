@@ -27,7 +27,7 @@ trait PresentsDocuments
             'item_id' => $line->item_id,
             'name' => $line->item?->name,
             'unit' => $line->item?->unit,
-            'category' => $line->item?->category->value,
+            'category' => $line->item?->category?->value,
             'note' => $line->note,
             ...$extra,
         ];
