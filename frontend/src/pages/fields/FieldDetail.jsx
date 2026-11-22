@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import StockPanel from '../../components/StockPanel'
-import { Alert, Button, PageHeader } from '../../components/ui'
+import { Icon } from '../../components/icons'
+import { Alert, Badge, Button, Loading, PageHeader } from '../../components/ui'
 import { useAuth } from '../../context/AuthContext'
 import api from '../../lib/api'
 import { errorMessage } from '../../lib/format'
@@ -46,7 +47,7 @@ export default function FieldDetail() {
     }
   }
 
-  if (loading && !data) return <p className="py-6 text-center text-slate-500">Memuat...</p>
+  if (loading && !data) return <Loading />
   if (!field) {
     return (
       <div>
@@ -63,20 +64,27 @@ export default function FieldDetail() {
         title={
           <>
             Lapangan {field.name}
-            {!field.is_active && <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 align-middle text-xs font-semibold text-slate-600">Nonaktif</span>}
+            {!field.is_active && <Badge className="ml-2">Nonaktif</Badge>}
           </>
         }
         subtitle={
-          <>
-            {field.parent && <>di bawah <b className="text-slate-600">Gudang {field.parent.name}</b> · </>}
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <Icon name="pin" className="h-4 w-4 shrink-0 text-slate-400" />
+            {field.parent && <>di bawah <b className="font-semibold text-slate-700">Gudang {field.parent.name}</b> · </>}
             {field.address || 'Alamat belum diisi'}
-          </>
+          </span>
         }
       >
         {isAdmin && (
           <>
-            <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>Edit Lapangan</Button>
-            <Button size="sm" variant="danger" onClick={remove}>Hapus Lapangan</Button>
+            <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
+              <Icon name="pencil" className="h-4 w-4" />
+              Edit Lapangan
+            </Button>
+            <Button size="sm" variant="danger" onClick={remove}>
+              <Icon name="trash" className="h-4 w-4" />
+              Hapus Lapangan
+            </Button>
           </>
         )}
       </PageHeader>

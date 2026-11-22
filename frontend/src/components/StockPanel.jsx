@@ -1,15 +1,16 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import StockChangeModal from './StockChangeModal'
-import { Alert, Button, Card, ExportButtons, Field, Pager, Table, inputClass } from './ui'
+import { Alert, Badge, Button, Card, ExportButtons, Field, Pager, Segmented, Table, Tabs, inputClass } from './ui'
+import { Icon } from './icons'
 import { formatDate, formatDateTime, formatQty, todayISO } from '../lib/format'
 import { useApi } from '../lib/hooks'
 import { toast } from '../lib/toast'
 
 const STATUS = {
-  below_min: <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">Di bawah min</span>,
-  above_max: <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Di atas max</span>,
-  ok: <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-800">Aman</span>,
+  below_min: <Badge tone="red">Di bawah min</Badge>,
+  above_max: <Badge tone="amber">Di atas max</Badge>,
+  ok: <Badge tone="green">Aman</Badge>,
 }
 
 const REF_ROUTE = { usage: '/usage', transfer: '/transfers', goods_receipt: null, user_request: '/ur' }
@@ -40,18 +41,27 @@ export default function StockPanel({ location, canAdjust = false }) {
     <div className="space-y-4">
       <Card>
         {loc && (
-          <div className="mb-4 flex flex-wrap justify-end gap-2">
+          <div className="mb-4 flex flex-wrap items-center justify-end gap-2 border-b border-slate-100 pb-4">
+            <span className="mr-auto flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <Icon name="box" className="h-5 w-5 text-brand-600" />
+              Laporan Stok
+            </span>
             <ExportButtons url={`/stock/report/export?${qs}`} filename={`saldo-stok-${location?.name || loc}-${report.data?.from || date}`} onError={(t) => setMessage({ kind: 'error', text: t })} />
-            {canAdjust && location?.is_active !== false && <Button size="sm" variant="warning" onClick={() => setAdjusting(true)}>Ubah Stok</Button>}
+            {canAdjust && location?.is_active !== false && (
+              <Button size="sm" variant="warning" onClick={() => setAdjusting(true)}>
+                <Icon name="pencil" className="h-4 w-4" strokeWidth={2} />
+                Ubah Stok
+              </Button>
+            )}
           </div>
         )}
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Periode">
-            <div className="flex rounded border border-slate-300 text-sm">
-              {[['harian', 'Harian'], ['mingguan', 'Mingguan'], ['bulanan', 'Bulanan'], ['custom', 'Rentang']].map(([v, l]) => (
-                <button key={v} onClick={() => (setPeriod(v), setPage(1))} className={`px-3 py-2 ${period === v ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{l}</button>
-              ))}
-            </div>
+            <Segmented
+              options={[['harian', 'Harian'], ['mingguan', 'Mingguan'], ['bulanan', 'Bulanan'], ['custom', 'Rentang']]}
+              value={period}
+              onChange={(v) => (setPeriod(v), setPage(1))}
+            />
           </Field>
           {period === 'custom' ? (
             <>
@@ -70,8 +80,9 @@ export default function StockPanel({ location, canAdjust = false }) {
           </Field>
         </div>
         {report.data && (
-          <p className="mt-3 text-sm text-slate-500">
-            {isWarehouse ? 'Gudang' : 'Lapangan'} <b>{report.data.location.name}</b>
+          <p className="mt-4 flex flex-wrap items-center gap-1.5 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500">
+            <Icon name={isWarehouse ? 'warehouse' : 'field'} className="h-4 w-4 text-slate-400" />
+            {isWarehouse ? 'Gudang' : 'Lapangan'} <b className="font-semibold text-slate-700">{report.data.location.name}</b>
             {report.data.location.parent && ` · di bawah Gudang ${report.data.location.parent.name}`} · {formatDate(report.data.from)}
             {report.data.from !== report.data.to && ` s/d ${formatDate(report.data.to)}`}
           </p>
@@ -81,11 +92,7 @@ export default function StockPanel({ location, canAdjust = false }) {
       <Card>
         <Alert kind={message?.kind}>{message?.text}</Alert>
         <Alert>{report.error}</Alert>
-        <div className="mb-3 flex gap-1 border-b">
-          {[['saldo', 'Saldo per barang'], ['mutasi', 'Mutasi (riwayat keluar-masuk)']].map(([v, l]) => (
-            <button key={v} onClick={() => setTab(v)} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === v ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-500'}`}>{l}</button>
-          ))}
-        </div>
+        <Tabs className="mb-4" tabs={[['saldo', 'Saldo per barang'], ['mutasi', 'Mutasi (riwayat keluar-masuk)']]} value={tab} onChange={setTab} />
 
         {tab === 'saldo' ? (
           <Table
@@ -98,9 +105,9 @@ export default function StockPanel({ location, canAdjust = false }) {
               { label: 'Jenis', render: (r) => (r.category === 'bahan' ? 'Bahan' : 'Barang') },
               { label: 'Satuan', render: (r) => r.unit },
               { label: 'Saldo awal', className: 'text-right', render: (r) => formatQty(r.opening) },
-              { label: 'Masuk', className: 'text-right text-green-700', render: (r) => (r.in ? `+${formatQty(r.in)}` : '-') },
+              { label: 'Masuk', className: 'text-right text-emerald-700', render: (r) => (r.in ? `+${formatQty(r.in)}` : '-') },
               { label: 'Keluar', className: 'text-right text-red-600', render: (r) => (r.out ? `-${formatQty(r.out)}` : '-') },
-              { label: 'Saldo akhir', className: 'text-right font-semibold', render: (r) => formatQty(r.closing) },
+              { label: 'Saldo akhir', className: 'text-right font-semibold text-slate-900', render: (r) => formatQty(r.closing) },
               ...(isWarehouse
                 ? [
                     { label: 'Min / Max', className: 'text-right text-slate-500 whitespace-nowrap', render: (r) => `${formatQty(r.min_stock)} / ${formatQty(r.max_stock)}` },
@@ -119,12 +126,12 @@ export default function StockPanel({ location, canAdjust = false }) {
                 { label: 'Tanggal', render: (m) => formatDate(m.date) },
                 { label: 'Barang', render: (m) => m.item?.name },
                 { label: 'Jenis mutasi', render: (m) => m.type_label },
-                { label: 'Jumlah', className: 'text-right', render: (m) => <span className={m.quantity > 0 ? 'text-green-700' : 'text-red-600'}>{m.quantity > 0 ? '+' : ''}{formatQty(m.quantity)} {m.item?.unit}</span> },
+                { label: 'Jumlah', className: 'text-right', render: (m) => <span className={`font-medium ${m.quantity > 0 ? 'text-emerald-700' : 'text-red-600'}`}>{m.quantity > 0 ? '+' : ''}{formatQty(m.quantity)} {m.item?.unit}</span> },
                 { label: 'Saldo setelah', className: 'text-right', render: (m) => formatQty(m.balance_after) },
                 {
                   label: 'Referensi',
                   render: (m) =>
-                    m.reference_number ? (REF_ROUTE[m.reference_type] ? <Link className="text-blue-600 hover:underline" to={`${REF_ROUTE[m.reference_type]}/${m.reference_id}`}>{m.reference_number}</Link> : m.reference_number) : '-',
+                    m.reference_number ? (REF_ROUTE[m.reference_type] ? <Link className="link" to={`${REF_ROUTE[m.reference_type]}/${m.reference_id}`}>{m.reference_number}</Link> : m.reference_number) : '-',
                 },
                 { label: 'Oleh', render: (m) => m.user?.name || '-' },
                 { label: 'Catatan', render: (m) => <span className="text-slate-500">{m.note || '-'}</span> },

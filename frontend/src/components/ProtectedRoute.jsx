@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { Icon, Spinner } from './icons'
 
 /**
  * <ProtectedRoute />                       -> wajib login
@@ -13,7 +14,12 @@ export default function ProtectedRoute({ roles, redirectTo }) {
   const location = useLocation()
 
   if (loading) {
-    return <div className="p-8 text-center text-slate-500">Memuat...</div>
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-sm text-slate-500">
+        <Spinner className="h-7 w-7 text-brand-600" />
+        Memuat...
+      </div>
+    )
   }
 
   if (!user) {
@@ -23,9 +29,12 @@ export default function ProtectedRoute({ roles, redirectTo }) {
   if (roles && !roles.includes(user.role)) {
     if (redirectTo) return <Navigate to={redirectTo} replace />
     return (
-      <div className="mx-auto mt-16 max-w-md rounded-lg bg-white p-8 text-center shadow">
-        <h1 className="text-2xl font-bold text-red-600">403</h1>
-        <p className="mt-2 text-slate-600">Anda tidak memiliki akses ke halaman ini.</p>
+      <div className="mx-auto mt-16 max-w-md rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-sm">
+        <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-red-50 text-red-500">
+          <Icon name="lock" className="h-7 w-7" />
+        </span>
+        <h1 className="text-3xl font-bold tracking-tight text-slate-900">403</h1>
+        <p className="mt-2 text-sm text-slate-600">Anda tidak memiliki akses ke halaman ini.</p>
       </div>
     )
   }

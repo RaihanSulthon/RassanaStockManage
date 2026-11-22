@@ -17,17 +17,17 @@ export function ChartCard({ title, subtitle, legend, table, empty, emptyText = '
   const showTable = view === 'table' && table
 
   return (
-    <section className={`rounded-lg bg-white p-5 shadow ${className}`}>
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+    <section className={`rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-900/[0.03] ${className}`}>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="font-semibold text-slate-800">{title}</h3>
+          <h3 className="font-semibold text-slate-900">{title}</h3>
           {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
         </div>
         {table && !empty && (
-          <div className="flex shrink-0 rounded border border-slate-300 text-xs" role="tablist" aria-label="Tampilan">
+          <div className="flex shrink-0 rounded-lg bg-slate-100 p-0.5 text-xs ring-1 ring-inset ring-slate-200/70" role="tablist" aria-label="Tampilan">
             {[['chart', 'Grafik'], ['table', 'Tabel']].map(([v, l]) => (
               <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}
-                className={`px-2.5 py-1 ${view === v ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
+                className={`rounded-md px-2.5 py-1 font-medium transition ${view === v ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-800'}`}>
                 {l}
               </button>
             ))}
@@ -35,7 +35,12 @@ export function ChartCard({ title, subtitle, legend, table, empty, emptyText = '
         )}
       </div>
       {empty ? (
-        <p className="py-10 text-center text-sm text-slate-400">{emptyText}</p>
+        <div className="flex flex-col items-center justify-center gap-2 py-12 text-center text-sm text-slate-400">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true"><path d="M3 3v18h18" /><path d="M7.5 15.75v-4.5" /><path d="M12 15.75V7.5" /><path d="M16.5 15.75v-6.75" /></svg>
+          </span>
+          {emptyText}
+        </div>
       ) : showTable ? (
         <DataTable {...table} />
       ) : (
@@ -71,15 +76,15 @@ export function DataTable({ columns, rows }) {
   return (
     <div className="max-h-80 overflow-auto">
       <table className="w-full text-left text-sm">
-        <thead className="sticky top-0 bg-white text-slate-500">
-          <tr className="border-b">
-            {columns.map((c) => <th key={c.label} className={`py-1.5 pr-3 font-medium ${c.right ? 'text-right' : ''}`}>{c.label}</th>)}
+        <thead className="sticky top-0 z-10">
+          <tr>
+            {columns.map((c) => <th key={c.label} className={`bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500 first:rounded-l-lg last:rounded-r-lg ${c.right ? 'text-right' : ''}`}>{c.label}</th>)}
           </tr>
         </thead>
         <tbody className="tabular-nums">
           {rows.map((r, i) => (
-            <tr key={i} className="border-b last:border-0">
-              {columns.map((c) => <td key={c.label} className={`py-1.5 pr-3 text-slate-700 ${c.right ? 'text-right' : ''}`}>{c.render(r)}</td>)}
+            <tr key={i} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/70">
+              {columns.map((c) => <td key={c.label} className={`px-3 py-2 text-slate-700 ${c.right ? 'text-right' : ''}`}>{c.render(r)}</td>)}
             </tr>
           ))}
         </tbody>
@@ -89,11 +94,11 @@ export function DataTable({ columns, rows }) {
 }
 
 export function StatTile({ label, value, hint, tone }) {
-  const toneClass = { critical: 'text-red-700', warning: 'text-amber-700', good: 'text-green-700' }[tone] || 'text-slate-900'
+  const toneClass = { critical: 'text-red-700', warning: 'text-amber-700', good: 'text-emerald-700' }[tone] || 'text-slate-900'
   return (
-    <div className="rounded-lg bg-white p-4 shadow">
-      <div className="text-sm text-slate-500">{label}</div>
-      <div className={`mt-1 text-2xl font-semibold ${toneClass}`}>{value}</div>
+    <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/[0.03]">
+      <div className="text-sm font-medium text-slate-500">{label}</div>
+      <div className={`mt-1.5 text-2xl font-bold tracking-tight tabular-nums ${toneClass}`}>{value}</div>
       {hint && <div className="mt-0.5 text-xs text-slate-500">{hint}</div>}
     </div>
   )
@@ -184,7 +189,7 @@ export function StackedBarList({ rows, max }) {
 
 function TipBox({ title, rows }) {
   return (
-    <div className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg">
+    <div className="rounded-lg border border-slate-200 bg-white/95 px-3 py-2 text-xs shadow-xl shadow-slate-900/10 backdrop-blur">
       <div className="mb-1 font-semibold text-slate-800">{title}</div>
       {rows.map((r) => (
         <div key={r.label} className="flex items-center justify-between gap-4">

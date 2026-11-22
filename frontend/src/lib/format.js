@@ -57,27 +57,27 @@ export async function downloadFile(url, filename) {
 }
 
 export const STATUS_STYLES = {
-  draft: 'bg-slate-200 text-slate-700',
-  submitted: 'bg-amber-100 text-amber-800',
-  processed: 'bg-green-100 text-green-800',
-  pending_approval: 'bg-amber-100 text-amber-800',
-  revision: 'bg-red-100 text-red-700',
-  approved: 'bg-blue-100 text-blue-800',
-  sent: 'bg-indigo-100 text-indigo-800',
-  partially_received: 'bg-orange-100 text-orange-800',
-  received: 'bg-green-100 text-green-800',
-  discrepancy: 'bg-red-100 text-red-700',
-  closed: 'bg-slate-300 text-slate-700',
-  prepared: 'bg-amber-100 text-amber-800',
-  paid: 'bg-green-100 text-green-800',
-  cancelled: 'bg-red-100 text-red-700',
+  draft: 'bg-slate-100 text-slate-700 ring-slate-500/20',
+  submitted: 'bg-amber-50 text-amber-800 ring-amber-600/25',
+  processed: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+  pending_approval: 'bg-amber-50 text-amber-800 ring-amber-600/25',
+  revision: 'bg-red-50 text-red-700 ring-red-600/20',
+  approved: 'bg-blue-50 text-blue-700 ring-blue-600/20',
+  sent: 'bg-indigo-50 text-indigo-700 ring-indigo-600/20',
+  partially_received: 'bg-orange-50 text-orange-700 ring-orange-600/25',
+  received: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+  discrepancy: 'bg-red-50 text-red-700 ring-red-600/20',
+  closed: 'bg-slate-100 text-slate-600 ring-slate-500/25',
+  prepared: 'bg-amber-50 text-amber-800 ring-amber-600/25',
+  paid: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+  cancelled: 'bg-red-50 text-red-700 ring-red-600/20',
   // progres UR
-  processing: 'bg-blue-100 text-blue-800',
-  ordered: 'bg-indigo-100 text-indigo-800',
-  arrived_partial: 'bg-orange-100 text-orange-800',
-  arrived: 'bg-teal-100 text-teal-800',
-  shipping: 'bg-purple-100 text-purple-800',
-  done: 'bg-green-100 text-green-800',
+  processing: 'bg-blue-50 text-blue-700 ring-blue-600/20',
+  ordered: 'bg-indigo-50 text-indigo-700 ring-indigo-600/20',
+  arrived_partial: 'bg-orange-50 text-orange-700 ring-orange-600/25',
+  arrived: 'bg-teal-50 text-teal-700 ring-teal-600/20',
+  shipping: 'bg-violet-50 text-violet-700 ring-violet-600/20',
+  done: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
 }
 
 /** Filter progres UR (urutan sesuai alur). */
@@ -98,3 +98,24 @@ export const UNITS = [
 ]
 
 export const PERIODS = { harian: 'Harian', mingguan: 'Mingguan', bulanan: 'Bulanan' }
+
+/** Inisial nama untuk avatar (maks. 2 huruf). */
+export const initials = (name = '') =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('') || '?'
+
+/** Tanggal lengkap dengan nama hari, mis. "Sabtu, 22 November 2026". */
+export const formatDateLong = (d) =>
+  d ? new Date(d.length === 10 ? `${d}T00:00:00` : d).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '-'
+
+/** Tanggal lokal N hari lalu (YYYY-MM-DD). */
+export const daysAgoISO = (n) => {
+  const d = new Date()
+  d.setDate(d.getDate() - n)
+  const pad = (x) => String(x).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}

@@ -34,7 +34,7 @@ export default function PoList() {
       statuses={statuses}
       searchPlaceholder="Cari nomor PO / vendor..."
       columns={[
-        { label: 'Nomor', render: (r) => <Link to={`/po/${r.id}`} className="font-medium text-blue-600 hover:underline">{r.number}</Link> },
+        { label: 'Nomor', render: (r) => <Link to={`/po/${r.id}`} className="link font-semibold whitespace-nowrap">{r.number}</Link> },
         { label: 'Vendor', render: (r) => r.vendor?.name },
         { label: 'Gudang', render: (r) => r.warehouse?.name },
         { label: 'Dari PR', render: (r) => r.purchase_requisition?.number },
@@ -42,7 +42,7 @@ export default function PoList() {
         { label: 'Item', render: (r) => r.items_count },
         ...(prices ? [{ label: 'Total', className: 'text-right', render: (r) => formatMoney(r.total) }] : []),
         { label: 'Status', render: (r) => <StatusBadge status={r.status} label={r.status_label} /> },
-        { label: '', className: 'text-right', render: (r) => <Link to={`/po/${r.id}`} className="text-blue-600 hover:underline">Buka</Link> },
+        { label: '', className: 'text-right', render: (r) => <Link to={`/po/${r.id}`} className="link">Buka</Link> },
       ]}
     />
   )

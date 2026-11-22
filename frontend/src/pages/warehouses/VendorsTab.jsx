@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Alert, Button, Card, Field, Modal, Table, inputClass } from '../../components/ui'
+import { Icon } from '../../components/icons'
+import { Alert, Badge, Button, Card, EmptyState, Field, Modal, SearchInput, Segmented, Table, inputClass } from '../../components/ui'
 import api from '../../lib/api'
 import { errorMessage } from '../../lib/format'
 import { useApi, useDebounced } from '../../lib/hooks'
@@ -49,23 +50,19 @@ export default function VendorsTab({ warehouse, onChanged }) {
   return (
     <Card>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          placeholder="Cari vendor..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="min-w-0 flex-1 rounded border border-slate-300 px-3 py-1.5 text-sm sm:max-w-xs"
-        />
-        <Button size="sm" className="ml-auto" onClick={() => setModal({ id: null, mode: 'existing' })}>+ Vendor</Button>
+        <SearchInput placeholder="Cari vendor..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full sm:w-72" />
+        <Button size="sm" className="ml-auto" onClick={() => setModal({ id: null, mode: 'existing' })}>
+          <Icon name="plus" className="h-4 w-4" strokeWidth={2.25} />
+          Vendor
+        </Button>
       </div>
 
       <Alert>{error || pageError}</Alert>
       {!loading && rows.length === 0 && !q ? (
-        <div className="py-8 text-center text-slate-500">
+        <EmptyState icon="truck" hint="PO untuk gudang ini hanya bisa memilih vendor yang terdaftar di sini.">
           Belum ada vendor yang mengirim ke gudang ini.{' '}
-          <button className="text-blue-600 hover:underline" onClick={() => setModal({ id: null, mode: 'existing' })}>Tambah vendor</button>.
-          <p className="mt-1 text-xs text-slate-400">PO untuk gudang ini hanya bisa memilih vendor yang terdaftar di sini.</p>
-        </div>
+          <button className="link" onClick={() => setModal({ id: null, mode: 'existing' })}>Tambah vendor</button>.
+        </EmptyState>
       ) : (
         <Table
           loading={loading}
@@ -83,14 +80,20 @@ export default function VendorsTab({ warehouse, onChanged }) {
                 return others.length ? <span className="text-xs text-slate-500">{others.map((w) => w.name).join(', ')}</span> : '-'
               },
             },
-            { label: 'Status', render: (r) => (r.is_active ? 'Aktif' : 'Nonaktif') },
+            { label: 'Status', render: (r) => (r.is_active ? <Badge tone="green">Aktif</Badge> : <Badge>Nonaktif</Badge>) },
             {
               label: '',
               className: 'text-right whitespace-nowrap',
               render: (r) => (
                 <>
-                  <button onClick={() => setModal({ id: r.id, row: r })} className="mr-3 text-blue-600 hover:underline">Edit</button>
-                  <button onClick={() => detach(r)} className="text-red-600 hover:underline">{r.warehouses.length > 1 ? 'Lepas' : 'Hapus'}</button>
+                  <button onClick={() => setModal({ id: r.id, row: r })} className="mr-3 inline-flex items-center gap-1 link">
+                    <Icon name="pencil" className="h-4 w-4" />
+                    Edit
+                  </button>
+                  <button onClick={() => detach(r)} className="inline-flex items-center gap-1 link-danger">
+                    <Icon name="trash" className="h-4 w-4" />
+                    {r.warehouses.length > 1 ? 'Lepas' : 'Hapus'}
+                  </button>
                 </>
               ),
             },
@@ -154,16 +157,10 @@ function VendorModal({ warehouse, modal, linkedIds, onMode, onClose, onDone }) {
     <Modal title={isEdit ? 'Edit Vendor' : `Tambah Vendor · Gudang ${warehouse.name}`} onClose={onClose}>
       <Alert>{errors.general?.[0] || errors.warehouse_id?.[0]}</Alert>
       {!isEdit && (
-        <div className="mb-4 flex rounded border border-slate-300 text-sm">
-          {[['existing', 'Vendor yang sudah ada'], ['new', 'Vendor baru']].map(([v, l]) => (
-            <button key={v} type="button" onClick={() => onMode(v)} className={`flex-1 px-3 py-1.5 ${mode === v ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
-              {l}
-            </button>
-          ))}
-        </div>
+        <Segmented full className="mb-5" options={[['existing', 'Vendor yang sudah ada'], ['new', 'Vendor baru']]} value={mode} onChange={onMode} />
       )}
       <form
-        className="space-y-3"
+        className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault()
           save()
@@ -180,9 +177,9 @@ function VendorModal({ warehouse, modal, linkedIds, onMode, onClose, onDone }) {
               ))}
             </select>
             {available.length === 0 && (
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1.5 text-xs text-slate-500">
                 Semua vendor sudah terdaftar di gudang ini.{' '}
-                <button type="button" className="text-blue-600 hover:underline" onClick={() => onMode('new')}>Buat vendor baru</button>.
+                <button type="button" className="link" onClick={() => onMode('new')}>Buat vendor baru</button>.
               </p>
             )}
           </Field>
@@ -211,13 +208,13 @@ function VendorModal({ warehouse, modal, linkedIds, onMode, onClose, onDone }) {
             <Field label="Catatan" error={errors.note?.[0]}>
               <input value={form.note} maxLength={255} onChange={set('note')} className={inputClass} />
             </Field>
-            <label className="flex items-center gap-2 text-sm text-slate-700">
+            <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
               <input type="checkbox" checked={form.is_active} onChange={set('is_active')} />
               Aktif
             </label>
           </>
         )}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
           <Button variant="secondary" onClick={onClose}>Batal</Button>
           <Button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : 'Simpan'}</Button>
         </div>

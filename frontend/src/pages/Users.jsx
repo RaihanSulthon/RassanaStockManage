@@ -4,6 +4,19 @@ import { useAuth } from '../context/AuthContext'
 import { MANAGEABLE_ROLES, ROLE_LABELS } from '../lib/roles'
 import { useLocations } from '../lib/hooks'
 import { toast } from '../lib/toast'
+import { initials } from '../lib/format'
+import { Icon } from '../components/icons'
+import { Alert, Button, Card, EmptyState, Field, Loading, Modal, PageHeader, SearchInput, inputClass, selectSmClass, thClass } from '../components/ui'
+
+// Warna label role (hanya tampilan)
+const ROLE_STYLE = {
+  admin: 'bg-violet-50 text-violet-700 ring-violet-600/20',
+  purchasing: 'bg-blue-50 text-blue-700 ring-blue-600/20',
+  finance: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+  logistic: 'bg-amber-50 text-amber-800 ring-amber-600/25',
+  operation1: 'bg-sky-50 text-sky-700 ring-sky-600/20',
+  user: 'bg-rose-50 text-rose-700 ring-rose-600/20',
+}
 
 const emptyForm = { name: '', email: '', password: '', role: 'user', location_ids: [] }
 
@@ -118,45 +131,32 @@ export default function Users() {
     }
   }
 
-  const fieldError = (name) =>
-    errors[name] && <p className="mt-1 text-xs text-red-600">{errors[name][0]}</p>
+  const fieldError = (name) => errors[name]?.[0]
 
   return (
-    <div className="rounded-lg bg-white p-6 shadow">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold text-slate-800">Kelola User</h1>
-        <div className="flex gap-2">
-          <input
-            type="search"
-            placeholder="Cari nama / email..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="rounded border border-slate-300 px-3 py-1.5 text-sm"
-          />
-          <button
-            onClick={openCreate}
-            className="rounded bg-slate-900 px-4 py-1.5 text-sm font-medium text-white hover:bg-slate-700"
-          >
-            + Tambah User
-          </button>
-        </div>
-      </div>
+    <div>
+      <PageHeader title="Kelola User" subtitle="Tambah akun, atur role, dan tugaskan setiap akun ke gudang atau lapangan.">
+        <Button onClick={openCreate}>
+          <Icon name="plus" className="h-4 w-4" strokeWidth={2.25} />
+          Tambah User
+        </Button>
+      </PageHeader>
 
-      {/* Filter: tab role (urut sesuai alur kerja) + lokasi */}
-      <div className="mb-4 flex flex-wrap items-center gap-2 border-b pb-3">
-        <div className="flex flex-wrap gap-1">
+      <Card>
+        {/* Filter: tab role (urut sesuai alur kerja) + lokasi */}
+        <div className="mb-4 flex flex-wrap gap-1.5">
           {[['', 'Semua', totalCount], ...Object.keys(ROLE_LABELS).map((r) => [r, ROLE_LABELS[r], roleCounts[r] ?? 0])].map(([value, label, count]) => (
             <button
               key={value || 'all'}
               onClick={() => changeRole(value)}
-              className={`inline-flex items-center gap-1.5 rounded-full py-1 pr-1.5 pl-3 text-sm font-medium ${
-                roleFilter === value ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              className={`inline-flex items-center gap-1.5 rounded-full py-1 pr-1.5 pl-3 text-sm font-medium transition ${
+                roleFilter === value ? 'bg-brand-600 text-white shadow-sm shadow-brand-600/25' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
               }`}
             >
               {label}
               <span
                 className={`min-w-5 rounded-full px-1.5 text-center text-xs leading-5 font-semibold ${
-                  roleFilter === value ? 'bg-white text-slate-900' : 'bg-white text-slate-500'
+                  roleFilter === value ? 'bg-white/20 text-white' : 'bg-white text-slate-500'
                 }`}
               >
                 {count}
@@ -164,154 +164,156 @@ export default function Users() {
             </button>
           ))}
         </div>
-        <select
-          value={locationFilter}
-          onChange={(e) => {
-            setLocationFilter(e.target.value)
-            setPage(1)
-          }}
-          className="ml-auto rounded border border-slate-300 px-2 py-1.5 text-sm"
-        >
-          <option value="">Semua lokasi</option>
-          {warehouses.map((w) => (
-            <optgroup key={w.id} label={`Gudang ${w.name}`}>
-              <option value={w.id}>Gudang {w.name} + semua lapangannya</option>
-              {allLocations
-                .filter((l) => l.type === 'field' && l.parent?.id === w.id)
-                .map((l) => (
-                  <option key={l.id} value={l.id}>— {l.name}</option>
-                ))}
-            </optgroup>
-          ))}
-        </select>
-        {filtered && (
-          <button onClick={resetFilters} className="text-sm text-blue-600 hover:underline">
-            Reset filter
-          </button>
-        )}
-      </div>
 
-      {pageError && <div className="mb-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700">{pageError}</div>}
+        <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-slate-100 pb-4">
+          <SearchInput placeholder="Cari nama / email..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full sm:w-72" />
+          <select
+            value={locationFilter}
+            onChange={(e) => {
+              setLocationFilter(e.target.value)
+              setPage(1)
+            }}
+            className={`${selectSmClass} min-w-0 max-w-full`}
+          >
+            <option value="">Semua lokasi</option>
+            {warehouses.map((w) => (
+              <optgroup key={w.id} label={`Gudang ${w.name}`}>
+                <option value={w.id}>Gudang {w.name} + semua lapangannya</option>
+                {allLocations
+                  .filter((l) => l.type === 'field' && l.parent?.id === w.id)
+                  .map((l) => (
+                    <option key={l.id} value={l.id}>— {l.name}</option>
+                  ))}
+              </optgroup>
+            ))}
+          </select>
+          {filtered && (
+            <button onClick={resetFilters} className="inline-flex items-center gap-1 text-sm link">
+              <Icon name="x" className="h-4 w-4" strokeWidth={2} />
+              Reset filter
+            </button>
+          )}
+        </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b text-slate-500">
-            <tr>
-              <th className="py-2 pr-4">Nama</th>
-              <th className="py-2 pr-4">Email</th>
-              <th className="py-2 pr-4">Role</th>
-              <th className="py-2 pr-4">Lokasi</th>
-              <th className="py-2 text-right">Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
+        <Alert>{pageError}</Alert>
+
+        <div className="-mx-1 overflow-x-auto px-1">
+          <table className="w-full text-left text-sm">
+            <thead>
               <tr>
-                <td colSpan={5} className="py-6 text-center text-slate-500">
-                  Memuat...
-                </td>
+                <th className={thClass}>Nama</th>
+                <th className={thClass}>Email</th>
+                <th className={thClass}>Role</th>
+                <th className={thClass}>Lokasi</th>
+                <th className={`${thClass} text-right`}>Aksi</th>
               </tr>
-            ) : users.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="py-6 text-center text-slate-500">
-                  {filtered ? 'Tidak ada user yang cocok dengan filter.' : 'Tidak ada data.'}
-                </td>
-              </tr>
-            ) : (
-              users.map((u) => (
-                <tr key={u.id} className="border-b last:border-0">
-                  <td className="py-2 pr-4 font-medium text-slate-800">
-                    {u.name} {u.id === me.id && <span className="text-xs text-slate-400">(Anda)</span>}
-                  </td>
-                  <td className="py-2 pr-4 text-slate-600">{u.email}</td>
-                  <td className="py-2 pr-4">
-                    <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">
-                      {u.role_label}
-                    </span>
-                  </td>
-                  <td className="py-2 pr-4 text-slate-600">
-                    {u.locations?.length ? u.locations.map((l) => l.name).join(', ') : ['logistic', 'operation1', 'user'].includes(u.role) ? <span className="text-amber-600">Belum ditugaskan</span> : <span className="text-slate-400">Semua lokasi</span>}
-                  </td>
-                  <td className="py-2 text-right">
-                    {u.can?.update && (
-                      <button onClick={() => openEdit(u)} className="mr-3 text-blue-600 hover:underline">
-                        Edit
-                      </button>
-                    )}
-                    {u.can?.delete && (
-                      <button onClick={() => handleDelete(u)} className="text-red-600 hover:underline">
-                        Hapus
-                      </button>
-                    )}
-                    {!u.can?.update && !u.can?.delete && <span className="text-slate-400">-</span>}
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan={5}>
+                    <Loading />
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="mt-4 flex items-center justify-between text-sm text-slate-600">
-        <span>
-          Halaman {meta.current_page} dari {meta.last_page}
-        </span>
-        <div className="flex gap-2">
-          <button
-            disabled={page <= 1}
-            onClick={() => setPage((p) => p - 1)}
-            className="rounded border px-3 py-1 disabled:opacity-40"
-          >
-            Sebelumnya
-          </button>
-          <button
-            disabled={page >= meta.last_page}
-            onClick={() => setPage((p) => p + 1)}
-            className="rounded border px-3 py-1 disabled:opacity-40"
-          >
-            Berikutnya
-          </button>
+              ) : users.length === 0 ? (
+                <tr>
+                  <td colSpan={5}>
+                    <EmptyState icon="users">{filtered ? 'Tidak ada user yang cocok dengan filter.' : 'Tidak ada data.'}</EmptyState>
+                  </td>
+                </tr>
+              ) : (
+                users.map((u) => (
+                  <tr key={u.id} className="border-b border-slate-100 transition-colors last:border-0 hover:bg-slate-50/70">
+                    <td className="px-3 py-3">
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-slate-100 to-slate-200 text-xs font-bold text-slate-600">
+                          {initials(u.name)}
+                        </span>
+                        <span className="font-semibold text-slate-900">
+                          {u.name} {u.id === me.id && <span className="ml-1 rounded-full bg-brand-50 px-1.5 py-0.5 text-[11px] font-semibold text-brand-700">Anda</span>}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-3 py-3 text-slate-600">{u.email}</td>
+                    <td className="px-3 py-3">
+                      <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${ROLE_STYLE[u.role] || 'bg-slate-100 text-slate-700 ring-slate-500/20'}`}>
+                        {u.role_label}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3 text-slate-600">
+                      {u.locations?.length ? (
+                        u.locations.map((l) => l.name).join(', ')
+                      ) : ['logistic', 'operation1', 'user'].includes(u.role) ? (
+                        <span className="inline-flex items-center gap-1 font-medium text-amber-600">
+                          <Icon name="warning" className="h-4 w-4" />
+                          Belum ditugaskan
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">Semua lokasi</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1">
+                        {u.can?.update && (
+                          <button onClick={() => openEdit(u)} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-brand-600 transition hover:bg-brand-50 hover:text-brand-800">
+                            <Icon name="pencil" className="h-4 w-4" />
+                            Edit
+                          </button>
+                        )}
+                        {u.can?.delete && (
+                          <button onClick={() => handleDelete(u)} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-red-600 transition hover:bg-red-50 hover:text-red-800">
+                            <Icon name="trash" className="h-4 w-4" />
+                            Hapus
+                          </button>
+                        )}
+                        {!u.can?.update && !u.can?.delete && <span className="text-slate-400">-</span>}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
-      </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 text-sm text-slate-500">
+          <span>
+            Halaman <b className="font-semibold text-slate-700">{meta.current_page}</b> dari <b className="font-semibold text-slate-700">{meta.last_page}</b>
+          </span>
+          <div className="flex gap-2">
+            <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+              <Icon name="chevronLeft" className="h-4 w-4" strokeWidth={2} />
+              Sebelumnya
+            </Button>
+            <Button variant="secondary" size="sm" disabled={page >= meta.last_page} onClick={() => setPage((p) => p + 1)}>
+              Berikutnya
+              <Icon name="chevronRight" className="h-4 w-4" strokeWidth={2} />
+            </Button>
+          </div>
+        </div>
+      </Card>
 
       {modal && (
-        <div className="fixed inset-0 z-10 flex items-center justify-center bg-black/40 px-4">
-          <form onSubmit={handleSave} className="w-full max-w-md space-y-3 rounded-lg bg-white p-6 shadow-lg">
-            <h2 className="text-lg font-bold text-slate-800">
-              {modal.mode === 'create' ? 'Tambah User' : 'Edit User'}
-            </h2>
+        <Modal title={modal.mode === 'create' ? 'Tambah User' : 'Edit User'} onClose={() => setModal(null)}>
+          <form onSubmit={handleSave} className="space-y-4">
+            <Alert>{errors.general?.[0]}</Alert>
 
-            {errors.general && (
-              <div className="rounded bg-red-50 px-3 py-2 text-sm text-red-700">{errors.general[0]}</div>
-            )}
+            <Field label="Nama" error={fieldError('name')}>
+              <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputClass} />
+            </Field>
 
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Nama</label>
-              <input
-                required
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                className="w-full rounded border border-slate-300 px-3 py-2"
-              />
-              {fieldError('name')}
-            </div>
+            <Field label="Email" error={fieldError('email')}>
+              <input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className={inputClass} />
+            </Field>
 
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Email</label>
-              <input
-                type="email"
-                required
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-                className="w-full rounded border border-slate-300 px-3 py-2"
-              />
-              {fieldError('email')}
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">
-                Password {modal.mode === 'edit' && <span className="text-slate-400">(kosongkan jika tidak diubah)</span>}
-              </label>
+            <Field
+              label={
+                <>
+                  Password {modal.mode === 'edit' && <span className="font-normal text-slate-400">(kosongkan jika tidak diubah)</span>}
+                </>
+              }
+              error={fieldError('password')}
+            >
               <input
                 type="password"
                 required={modal.mode === 'create'}
@@ -319,37 +321,32 @@ export default function Users() {
                 autoComplete="new-password"
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
-                className="w-full rounded border border-slate-300 px-3 py-2"
+                className={inputClass}
               />
-              {fieldError('password')}
-            </div>
+            </Field>
 
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Role</label>
-              <select
-                value={form.role}
-                onChange={(e) => setForm({ ...form, role: e.target.value, location_ids: [] })}
-                className="w-full rounded border border-slate-300 px-3 py-2"
-              >
+            <Field label="Role" error={fieldError('role')}>
+              <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value, location_ids: [] })} className={inputClass}>
                 {roleOptions.map((r) => (
                   <option key={r} value={r}>
                     {ROLE_LABELS[r]}
                   </option>
                 ))}
               </select>
-              {fieldError('role')}
-            </div>
+            </Field>
 
             {['logistic', 'operation1'].includes(form.role) && (
-              <div>
-                <label className="mb-1 block text-sm font-medium text-slate-700">
-                  {form.role === 'logistic' ? 'Gudang yang dikelola' : 'Lapangan yang ditangani'}
-                </label>
-                <div className="max-h-56 space-y-1 overflow-y-auto rounded border border-slate-300 p-2">
+              <Field label={form.role === 'logistic' ? 'Gudang yang dikelola' : 'Lapangan yang ditangani'} error={fieldError('location_ids')}>
+                <div className="max-h-56 space-y-0.5 overflow-y-auto rounded-lg border border-slate-300 p-1.5">
                   {allLocations
                     .filter((l) => l.type === (form.role === 'logistic' ? 'warehouse' : 'field'))
                     .map((l) => (
-                      <label key={l.id} className="flex items-center gap-2 text-sm">
+                      <label
+                        key={l.id}
+                        className={`flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition ${
+                          form.location_ids.includes(l.id) ? 'bg-brand-50 text-brand-900' : 'text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
                         <input
                           type="checkbox"
                           checked={form.location_ids.includes(l.id)}
@@ -357,26 +354,24 @@ export default function Users() {
                             setForm({ ...form, location_ids: e.target.checked ? [...form.location_ids, l.id] : form.location_ids.filter((x) => x !== l.id) })
                           }
                         />
-                        {l.name}
+                        <span className="font-medium">{l.name}</span>
                         {l.parent && <span className="text-xs text-slate-400">(Gudang {l.parent.name})</span>}
                       </label>
                     ))}
                 </div>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1.5 text-xs text-slate-500">
                   {form.role === 'logistic'
                     ? 'Logistic mengelola stok, barang, penerimaan vendor, dan pengiriman ke lapangan untuk gudang ini.'
                     : 'Operation hanya melihat lapangan ini; tidak bisa melihat stok gudang.'}
                 </p>
-                {fieldError('location_ids')}
-              </div>
+              </Field>
             )}
             {form.role === 'user' && (
-              <div>
-                <label className="mb-1 block text-sm font-medium text-slate-700">Lapangan</label>
+              <Field label="Lapangan" error={fieldError('location_ids')}>
                 <select
                   value={form.location_ids[0] || ''}
                   onChange={(e) => setForm({ ...form, location_ids: e.target.value ? [Number(e.target.value)] : [] })}
-                  className="w-full rounded border border-slate-300 px-3 py-2"
+                  className={inputClass}
                 >
                   <option value="">— Belum ditugaskan —</option>
                   {allLocations.filter((l) => l.type === 'field').map((l) => (
@@ -385,28 +380,19 @@ export default function Users() {
                     </option>
                   ))}
                 </select>
-                {fieldError('location_ids')}
-              </div>
+              </Field>
             )}
 
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setModal(null)}
-                className="rounded border border-slate-300 px-4 py-2 text-sm"
-              >
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+              <Button variant="secondary" onClick={() => setModal(null)}>
                 Batal
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-60"
-              >
+              </Button>
+              <Button type="submit" disabled={saving}>
                 {saving ? 'Menyimpan...' : 'Simpan'}
-              </button>
+              </Button>
             </div>
           </form>
-        </div>
+        </Modal>
       )}
     </div>
   )

@@ -8,6 +8,7 @@ use App\Http\Controllers\Concerns\PresentsDocuments;
 use App\Models\Location;
 use App\Models\Usage;
 use App\Models\User;
+use App\Policies\UsagePolicy;
 use App\Support\LineItems;
 use App\Support\StockService;
 use Illuminate\Http\JsonResponse;
@@ -119,6 +120,7 @@ class UsageController extends Controller
             'cancelled_at' => $u->cancelled_at,
             'canceller' => $u->relationLoaded('canceller') ? $this->userRef($u->canceller) : null,
             'created_at' => $u->created_at,
+            'cancel_until' => UsagePolicy::cancelDeadline($u),
             'items' => $u->items->map(fn ($l) => $this->line($l, ['quantity' => $l->quantity]))->values(),
             ...($full ? ['logs' => $this->logs($u)] : []),
             'can' => ['cancel' => $actor->can('cancel', $u)],

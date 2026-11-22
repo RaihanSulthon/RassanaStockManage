@@ -45,7 +45,7 @@ export default function LocationFormModal({ type, row, parentId, warehouses = []
     <Modal title={`${row ? 'Edit' : 'Tambah'} ${label}`} onClose={onClose}>
       <Alert>{errors.general?.[0] || errors.type?.[0]}</Alert>
       <form
-        className="space-y-3"
+        className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault()
           save()
@@ -67,11 +67,11 @@ export default function LocationFormModal({ type, row, parentId, warehouses = []
         <Field label="Alamat" error={errors.address?.[0]}>
           <input value={form.address} maxLength={255} onChange={(e) => setForm({ ...form, address: e.target.value })} className={inputClass} />
         </Field>
-        <label className="flex items-center gap-2 text-sm text-slate-700">
+        <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
           <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />
           Aktif
         </label>
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
           <Button variant="secondary" onClick={onClose}>Batal</Button>
           <Button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : 'Simpan'}</Button>
         </div>

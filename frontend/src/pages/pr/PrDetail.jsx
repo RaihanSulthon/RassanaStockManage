@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import LineItemsEditor, { newLine } from '../../components/LineItemsEditor'
-import { Alert, Button, Card, ExportButtons, Field, Info, PageHeader, StatusBadge, Stepper, Timeline, inputClass } from '../../components/ui'
+import { Alert, Button, Card, ExportButtons, Field, Info, Loading, PageHeader, StatusBadge, Stepper, Timeline, inputClass } from '../../components/ui'
+import { Icon } from '../../components/icons'
 import { useAuth } from '../../context/AuthContext'
 import { PERIODS, formatDateTime, formatQty, todayISO } from '../../lib/format'
 import { useApi, useItems } from '../../lib/hooks'
@@ -32,7 +33,7 @@ function MinMaxHint({ stock, qty, min, max }) {
   if (min == null && max == null) return <span className="text-slate-400">-</span>
   if (max != null && after > max) return <span className="text-amber-600">Melebihi max ({formatQty(after)})</span>
   if (min != null && after < min) return <span className="text-red-600">Masih di bawah min ({formatQty(after)})</span>
-  return <span className="text-green-600">Sesuai ({formatQty(after)})</span>
+  return <span className="text-emerald-600">Sesuai ({formatQty(after)})</span>
 }
 
 export default function PrDetail() {
@@ -66,8 +67,8 @@ export default function PrDetail() {
   const items = useItems(whId)
   const byId = Object.fromEntries(items.map((i) => [i.id, i]))
 
-  if (d.loading) return <Card>Memuat...</Card>
-  if (!isNew && !doc) return <Card><Alert>{d.message?.text}</Alert><Link to="/pr" className="text-blue-600">← Kembali</Link></Card>
+  if (d.loading) return <Card><Loading /></Card>
+  if (!isNew && !doc) return <Card><Alert>{d.message?.text}</Alert><Link to="/pr" className="link">← Kembali</Link></Card>
 
   const can = doc?.can || {}
   const editable = isNew || (can.update && editing)
@@ -84,26 +85,26 @@ export default function PrDetail() {
           <span className="flex items-center gap-2"><StatusBadge status={doc.status} label={doc.status_label} /> Gudang {doc.warehouse?.name} · {doc.period_label}</span>
         ) : ur ? `Berdasarkan ${ur.number} dari ${ur.field?.name}` : 'Estimasi kebutuhan gudang (tanpa UR)'}
       >
-        {!isNew && can.update && !editing && <Button size="sm" onClick={d.startEdit} disabled={busy}>Edit</Button>}
+        {!isNew && can.update && !editing && <Button size="sm" onClick={d.startEdit} disabled={busy}><Icon name="pencil" className="h-4 w-4" />Edit</Button>}
         {!isNew && can.export && !editing && <ExportButtons url={`/purchase-requisitions/${id}/export`} filename={doc.number} onError={(t) => d.setMessage({ kind: 'error', text: t })} />}
-        {!isNew && can.delete && !editing && <Button size="sm" variant="danger" onClick={() => d.remove()} disabled={busy}>Hapus</Button>}
+        {!isNew && can.delete && !editing && <Button size="sm" variant="danger" onClick={() => d.remove()} disabled={busy}><Icon name="trash" className="h-4 w-4" />Hapus</Button>}
       </PageHeader>
 
       {!isNew && (
         <Card>
           <Stepper steps={STEPS} current={stepIndex[doc.status]} done={doc.status === 'processed'} />
-          <dl className="mt-3 grid gap-3 sm:grid-cols-4">
+          <dl className="mt-5 grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2 lg:grid-cols-4">
             <Info label="Dibuat oleh">{doc.creator?.name}</Info>
             <Info label="Dikirim">{formatDateTime(doc.submitted_at)}</Info>
-            <Info label="Dari UR">{doc.user_request ? <Link className="text-blue-600 hover:underline" to={`/ur/${doc.user_request.id}`}>{doc.user_request.number}</Link> : 'Estimasi'}</Info>
-            <Info label="PO">{doc.purchase_order ? <Link className="text-blue-600 hover:underline" to={`/po/${doc.purchase_order.id}`}>{doc.purchase_order.number}</Link> : '-'}</Info>
+            <Info label="Dari UR">{doc.user_request ? <Link className="link" to={`/ur/${doc.user_request.id}`}>{doc.user_request.number}</Link> : 'Estimasi'}</Info>
+            <Info label="PO">{doc.purchase_order ? <Link className="link" to={`/po/${doc.purchase_order.id}`}>{doc.purchase_order.number}</Link> : '-'}</Info>
           </dl>
         </Card>
       )}
 
       <Card>
         <Alert kind={d.message?.kind}>{d.message?.text}</Alert>
-        <div className="mb-4 grid gap-3 sm:grid-cols-4">
+        <div className="mb-5 grid gap-4 sm:grid-cols-4">
           {isNew && !urId && warehouses.length > 1 && (
             <Field label="Gudang" error={d.errors.warehouse_id?.[0]}>
               <select value={form.warehouse_id} onChange={(e) => setForm({ ...form, warehouse_id: e.target.value })} className={inputClass}>
@@ -149,7 +150,7 @@ export default function PrDetail() {
                 if (!it || it.max_stock == null) return '-'
                 const s = Math.max(0, it.max_stock - stockOf(r))
                 return editable && s > 0 ? (
-                  <button type="button" className="text-blue-600 hover:underline" title="Isi jumlah = max - stok" onClick={() => setForm((f) => ({ ...f, rows: f.rows.map((x) => (x.key === r.key ? { ...x, quantity: String(s) } : x)) }))}>
+                  <button type="button" className="link" title="Isi jumlah = max - stok" onClick={() => setForm((f) => ({ ...f, rows: f.rows.map((x) => (x.key === r.key ? { ...x, quantity: String(s) } : x)) }))}>
                     {formatQty(s)}
                   </button>
                 ) : formatQty(s)
@@ -160,7 +161,7 @@ export default function PrDetail() {
         />
 
         {editable && (
-          <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t pt-4">
+          <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
             {isNew ? <span className="mr-auto text-sm text-slate-500">Simpan sebagai draft dulu. Tombol kirim muncul setelah data tersimpan.</span>
               : d.dirty && <span className="mr-auto text-sm text-amber-600">Ada perubahan yang belum disimpan</span>}
             {!isNew && <Button variant="secondary" onClick={d.cancelEdit} disabled={busy}>Batal</Button>}
@@ -169,7 +170,7 @@ export default function PrDetail() {
         )}
 
         {!editable && !isNew && (can.submit || can.create_po) && (
-          <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t pt-4">
+          <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
             {can.submit && (
               <>
                 <span className="mr-auto text-sm text-slate-500">Pastikan data sudah benar. Klik Edit di atas jika masih perlu diubah.</span>

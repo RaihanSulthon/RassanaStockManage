@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Navigate } from 'react-router-dom'
-import { Alert, Card, PageHeader } from '../../components/ui'
+import { Alert, Card, EmptyState, Loading, PageHeader, SearchInput, Segmented } from '../../components/ui'
 import { useAuth } from '../../context/AuthContext'
 import { useApi, useDebounced } from '../../lib/hooks'
 import FieldCards from './FieldCards'
@@ -30,33 +30,26 @@ export default function FieldList() {
       <PageHeader title="Stok Lapangan" subtitle="Pilih lapangan untuk melihat dan mengelola stok barang & bahannya." />
       <Card>
         {fields.length > 0 && (
-          <div className="mb-4 flex flex-wrap items-center gap-2">
-            <input
-              type="search"
+          <div className="mb-5 flex flex-wrap items-center gap-2">
+            <SearchInput
               placeholder={user.role === 'operation1' ? 'Cari lapangan / gudang / alamat...' : 'Cari lapangan / alamat...'}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="min-w-0 flex-1 rounded border border-slate-300 px-3 py-1.5 text-sm sm:max-w-xs"
+              className="w-full sm:w-72"
             />
-            <div className="flex rounded border border-slate-300 text-sm">
-              {[['active', 'Aktif'], ['inactive', 'Nonaktif'], ['all', 'Semua']].map(([v, l]) => (
-                <button key={v} onClick={() => setStatus(v)} className={`px-3 py-1.5 ${status === v ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
-                  {l}
-                </button>
-              ))}
-            </div>
-            <span className="text-sm text-slate-500 sm:ml-auto">{fields.length} lapangan</span>
+            <Segmented options={[['active', 'Aktif'], ['inactive', 'Nonaktif'], ['all', 'Semua']]} value={status} onChange={setStatus} />
+            <span className="text-sm font-medium text-slate-500 sm:ml-auto">{fields.length} lapangan</span>
           </div>
         )}
 
         <Alert>{error}</Alert>
 
         {loading && !data ? (
-          <p className="py-6 text-center text-slate-500">Memuat...</p>
+          <Loading />
         ) : fields.length === 0 ? (
-          <p className="py-8 text-center text-slate-500">Akun Anda belum ditugaskan ke lapangan mana pun. Hubungi Admin.</p>
+          <EmptyState icon="field">Akun Anda belum ditugaskan ke lapangan mana pun. Hubungi Admin.</EmptyState>
         ) : shown.length === 0 ? (
-          <p className="py-6 text-center text-slate-500">Tidak ada lapangan yang cocok.</p>
+          <EmptyState icon="search">Tidak ada lapangan yang cocok.</EmptyState>
         ) : (
           <FieldCards fields={shown} linkTo={(f) => `/fields/${f.id}`} showWarehouse={user.role === 'operation1'} />
         )}

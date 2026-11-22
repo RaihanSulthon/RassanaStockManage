@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { Alert, Button, Card, PageHeader } from "../../components/ui";
+import { Icon } from "../../components/icons";
+import { Alert, Badge, Button, Card, EmptyState, Loading, PageHeader, SearchInput, Segmented } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { useApi, useDebounced } from "../../lib/hooks";
 import { isPrivileged } from "../../lib/roles";
@@ -9,11 +10,7 @@ import LocationFormModal from "./LocationFormModal";
 const PER_PAGE = 10;
 
 const inactiveBadge = (row) =>
-  !row.is_active ? (
-    <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-600">
-      Nonaktif
-    </span>
-  ) : null;
+  !row.is_active ? <Badge className="ml-2">Nonaktif</Badge> : null;
 
 /**
  * Menu Gudang: pilih gudang dulu, lalu kelola stok, barang & harga, vendor, dan lapangan di dalamnya.
@@ -77,37 +74,31 @@ export default function WarehouseList() {
         }
       >
         {isAdmin && (
-          <Button size="sm" onClick={() => setCreating(true)}>
-            + Gudang
+          <Button onClick={() => setCreating(true)}>
+            <Icon name="plus" className="h-4 w-4" strokeWidth={2.25} />
+            Gudang
           </Button>
         )}
       </PageHeader>
 
       <Card>
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <input
-            type="search"
+        <div className="mb-5 flex flex-wrap items-center gap-2">
+          <SearchInput
             placeholder="Cari gudang / lapangan / alamat..."
             value={search}
             onChange={(e) => (setSearch(e.target.value), setPage(1))}
-            className="min-w-0 flex-1 rounded border border-slate-300 px-3 py-1.5 text-sm sm:max-w-xs"
+            className="w-full sm:w-72"
           />
-          <div className="flex rounded border border-slate-300 text-sm">
-            {[
+          <Segmented
+            options={[
               ["active", "Aktif"],
               ["inactive", "Nonaktif"],
               ["all", "Semua"],
-            ].map(([v, l]) => (
-              <button
-                key={v}
-                onClick={() => (setStatus(v), setPage(1))}
-                className={`px-3 py-1.5 ${status === v ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
-              >
-                {l}
-              </button>
-            ))}
-          </div>
-          <span className="text-sm text-slate-500 sm:ml-auto">
+            ]}
+            value={status}
+            onChange={(v) => (setStatus(v), setPage(1))}
+          />
+          <span className="text-sm font-medium text-slate-500 sm:ml-auto">
             {warehouses.length} gudang
           </span>
         </div>
@@ -115,14 +106,14 @@ export default function WarehouseList() {
         <Alert>{error}</Alert>
 
         {loading && !data ? (
-          <p className="py-6 text-center text-slate-500">Memuat...</p>
+          <Loading />
         ) : warehouses.length === 0 ? (
-          <div className="py-8 text-center text-slate-500">
+          <EmptyState icon="warehouse">
             {isAdmin ? (
               <>
                 Belum ada gudang. Mulai dengan{" "}
                 <button
-                  className="text-blue-600 hover:underline"
+                  className="link"
                   onClick={() => setCreating(true)}
                 >
                   menambah gudang
@@ -132,67 +123,95 @@ export default function WarehouseList() {
             ) : (
               "Akun Anda belum ditugaskan ke gudang. Hubungi Admin."
             )}
-          </div>
+          </EmptyState>
         ) : rows.length === 0 ? (
-          <p className="py-6 text-center text-slate-500">
-            Tidak ada gudang yang cocok.
-          </p>
+          <EmptyState icon="search">Tidak ada gudang yang cocok.</EmptyState>
         ) : (
           <>
-            <ul className="divide-y rounded border">
+            <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {pageRows.map(({ w, fields, fieldHits }) => (
                 <li key={w.id}>
                   <Link
                     to={`/warehouses/${w.id}`}
-                    className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-slate-50"
+                    className="group flex h-full flex-col rounded-xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-md"
                   >
-                    <span className="min-w-0 flex-1">
+                    <span className="mb-4 flex items-start gap-3">
                       <span
-                        className={`font-semibold ${w.is_active ? "text-slate-800" : "text-slate-400"}`}
+                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition ${w.is_active ? "bg-brand-50 text-brand-600 group-hover:bg-brand-100" : "bg-slate-100 text-slate-400"}`}
                       >
-                        {w.name}
+                        <Icon name="warehouse" className="h-5.5 w-5.5" />
                       </span>
-                      {inactiveBadge(w)}
-                      <span className="block truncate text-xs text-slate-500">
-                        {w.address || "Alamat belum diisi"}
-                      </span>
-                      {fieldHits.length > 0 && (
-                        <span className="block truncate text-xs text-blue-700">
-                          Lapangan cocok:{" "}
-                          {fieldHits.map((f) => f.name).join(", ")}
+                      <span className="min-w-0 flex-1">
+                        <span
+                          className={`font-semibold ${w.is_active ? "text-slate-900" : "text-slate-400"}`}
+                        >
+                          {w.name}
                         </span>
+                        {inactiveBadge(w)}
+                        <span className="mt-0.5 block truncate text-xs text-slate-500">
+                          {w.address || "Alamat belum diisi"}
+                        </span>
+                        {fieldHits.length > 0 && (
+                          <span className="mt-1 block truncate text-xs font-medium text-brand-700">
+                            Lapangan cocok:{" "}
+                            {fieldHits.map((f) => f.name).join(", ")}
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                    <span className="mt-auto flex items-end gap-2 border-t border-slate-100 pt-3">
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-xs text-slate-600">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-slate-50 px-2 py-1">
+                        <Icon name="box" className="h-3.5 w-3.5 text-slate-400" />
+                        {w.items_count ?? 0} barang
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-md bg-slate-50 px-2 py-1">
+                        <Icon name="field" className="h-3.5 w-3.5 text-slate-400" />
+                        {fields.length} lapangan
+                      </span>
+                      {privileged ? (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-slate-50 px-2 py-1">
+                          <Icon name="truck" className="h-3.5 w-3.5 text-slate-400" />
+                          {w.vendors_count ?? 0} vendor
+                        </span>
+                      ) : (
+                        ""
                       )}
                     </span>
-                    <span className="text-xs text-slate-500">
-                      {w.items_count ?? 0} barang · {fields.length} lapangan
-                      {privileged ? ` · ${w.vendors_count ?? 0} vendor` : ""}
+                      <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-brand-600 transition group-hover:gap-1.5">
+                        Buka
+                        <Icon name="arrowRight" className="h-4 w-4" strokeWidth={2} />
+                      </span>
                     </span>
-                    <span className="text-sm text-blue-600">Buka →</span>
                   </Link>
                 </li>
               ))}
             </ul>
 
             {lastPage > 1 && (
-              <div className="mt-4 flex items-center justify-between text-sm text-slate-600">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 text-sm text-slate-500">
                 <span>
-                  Halaman {current} dari {lastPage} · {rows.length} gudang
+                  Halaman <b className="font-semibold text-slate-700">{current}</b> dari <b className="font-semibold text-slate-700">{lastPage}</b> · {rows.length} gudang
                 </span>
                 <div className="flex gap-2">
-                  <button
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     disabled={current <= 1}
                     onClick={() => setPage(current - 1)}
-                    className="rounded border px-3 py-1 disabled:opacity-40"
                   >
+                    <Icon name="chevronLeft" className="h-4 w-4" strokeWidth={2} />
                     Sebelumnya
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     disabled={current >= lastPage}
                     onClick={() => setPage(current + 1)}
-                    className="rounded border px-3 py-1 disabled:opacity-40"
                   >
                     Berikutnya
-                  </button>
+                    <Icon name="chevronRight" className="h-4 w-4" strokeWidth={2} />
+                  </Button>
                 </div>
               </div>
             )}

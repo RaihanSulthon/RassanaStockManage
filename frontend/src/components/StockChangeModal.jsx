@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Alert, Button, Field, Modal, inputClass } from './ui'
+import { Alert, Button, Field, Modal, SearchInput, inputClass, selectSmClass, thClass } from './ui'
+import { Icon } from './icons'
 import api from '../lib/api'
 import { errorMessage, formatDate, formatQty, todayISO } from '../lib/format'
 import { useApi, useItems } from '../lib/hooks'
@@ -10,7 +11,7 @@ const MODES = {
   add: {
     title: 'Tambah Stok',
     icon: '+',
-    tone: 'border-green-300 bg-green-50 text-green-700',
+    tone: 'bg-emerald-50 text-emerald-600 ring-emerald-200',
     desc: 'Ada barang masuk di luar PO / pengiriman. Contoh: saldo awal saat mulai memakai sistem, barang ditemukan.',
     input: 'Jumlah ditambah',
     reasons: ['Saldo awal', 'Barang ditemukan', 'Koreksi pencatatan', LAINNYA],
@@ -18,7 +19,7 @@ const MODES = {
   subtract: {
     title: 'Kurangi Stok',
     icon: '−',
-    tone: 'border-red-300 bg-red-50 text-red-600',
+    tone: 'bg-red-50 text-red-600 ring-red-200',
     desc: 'Ada barang berkurang di luar pemakaian / pengiriman. Contoh: rusak, hilang, kedaluwarsa.',
     input: 'Jumlah dikurangi',
     reasons: ['Barang rusak', 'Barang hilang', 'Kedaluwarsa', 'Koreksi pencatatan', LAINNYA],
@@ -26,7 +27,7 @@ const MODES = {
   set: {
     title: 'Hitung Fisik (Stock Opname)',
     icon: '=',
-    tone: 'border-blue-300 bg-blue-50 text-blue-700',
+    tone: 'bg-blue-50 text-blue-600 ring-blue-200',
     desc: 'Sudah menghitung barang langsung di rak? Isi jumlah sebenarnya, sistem menghitung selisihnya otomatis.',
     input: 'Jumlah fisik',
     reasons: ['Stock opname', 'Saldo awal', LAINNYA],
@@ -34,7 +35,7 @@ const MODES = {
 }
 
 const signed = (n) => (n > 0 ? `+${formatQty(n)}` : formatQty(n))
-const deltaClass = (n) => (n > 0 ? 'text-green-700' : n < 0 ? 'text-red-600' : 'text-slate-400')
+const deltaClass = (n) => (n > 0 ? 'text-emerald-700' : n < 0 ? 'text-red-600' : 'text-slate-400')
 
 /**
  * Ubah stok manual satu lokasi, 3 langkah:
@@ -159,10 +160,10 @@ export default function StockChangeModal({ location, onClose, onDone }) {
               <button
                 key={m}
                 onClick={() => pickMode(m)}
-                className={`flex flex-col items-start gap-2 rounded-lg border-2 p-4 text-left transition hover:shadow ${mode === m ? 'border-slate-900' : 'border-slate-200 hover:border-slate-400'}`}
+                className={`group flex flex-col items-start gap-2 rounded-xl border-2 p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md ${mode === m ? 'border-brand-500 bg-brand-50/40 ring-4 ring-brand-100' : 'border-slate-200 hover:border-brand-300'}`}
               >
-                <span className={`flex h-9 w-9 items-center justify-center rounded-full border text-xl font-bold ${c.tone}`}>{c.icon}</span>
-                <span className="font-semibold text-slate-800">{c.title}</span>
+                <span className={`flex h-10 w-10 items-center justify-center rounded-xl text-xl font-bold ring-1 ring-inset ${c.tone}`}>{c.icon}</span>
+                <span className="font-semibold text-slate-900">{c.title}</span>
                 <span className="text-xs leading-relaxed text-slate-500">{c.desc}</span>
               </button>
             ))}
@@ -191,10 +192,10 @@ export default function StockChangeModal({ location, onClose, onDone }) {
 
       {step === 'fill' && cfg && (
         <>
-          <div className="mb-4 flex flex-wrap items-center gap-2 rounded border bg-slate-50 px-3 py-2 text-sm">
-            <span className={`flex h-6 w-6 items-center justify-center rounded-full border font-bold ${cfg.tone}`}>{cfg.icon}</span>
-            <b className="text-slate-800">{cfg.title}</b>
-            <button className="ml-auto text-blue-600 hover:underline" onClick={() => setStep('choose')}>Ganti jenis</button>
+          <div className="mb-4 flex flex-wrap items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm">
+            <span className={`flex h-7 w-7 items-center justify-center rounded-lg font-bold ring-1 ring-inset ${cfg.tone}`}>{cfg.icon}</span>
+            <b className="font-semibold text-slate-900">{cfg.title}</b>
+            <button className="ml-auto link" onClick={() => setStep('choose')}>Ganti jenis</button>
           </div>
 
           <Alert>{error}</Alert>
@@ -219,26 +220,26 @@ export default function StockChangeModal({ location, onClose, onDone }) {
               : `Isi kolom "${cfg.input}" hanya untuk barang yang berubah. Barang yang dikosongkan tidak berubah.`}
           </p>
 
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <input type="search" placeholder="Cari barang..." value={search} onChange={(e) => setSearch(e.target.value)} className="min-w-0 flex-1 rounded border border-slate-300 px-3 py-1.5 text-sm" />
-            <select value={category} onChange={(e) => setCategory(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-sm">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <SearchInput placeholder="Cari barang..." value={search} onChange={(e) => setSearch(e.target.value)} className="flex-1" />
+            <select value={category} onChange={(e) => setCategory(e.target.value)} className={selectSmClass}>
               <option value="">Semua jenis</option>
               <option value="barang">Barang</option>
               <option value="bahan">Bahan</option>
             </select>
-            <label className="flex items-center gap-1.5 text-sm text-slate-600">
+            <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-slate-600 hover:bg-slate-50">
               <input type="checkbox" checked={onlyFilled} onChange={(e) => setOnlyFilled(e.target.checked)} /> Hanya yang diisi
             </label>
           </div>
 
-          <div className="max-h-[45vh] overflow-y-auto rounded border">
+          <div className="max-h-[45vh] overflow-y-auto rounded-xl border border-slate-200">
             <table className="w-full text-left text-sm">
-              <thead className="sticky top-0 bg-slate-50 text-slate-500">
+              <thead className="sticky top-0 z-10">
                 <tr>
-                  <th className="px-3 py-2 font-medium">Barang</th>
-                  <th className="px-3 py-2 text-right font-medium">Stok sekarang</th>
-                  <th className="w-36 px-3 py-2 font-medium">{cfg.input}</th>
-                  <th className="px-3 py-2 text-right font-medium">Stok baru</th>
+                  <th className={`${thClass} rounded-none!`}>Barang</th>
+                  <th className={`${thClass} rounded-none! text-right`}>Stok sekarang</th>
+                  <th className={`${thClass} rounded-none! w-36`}>{cfg.input}</th>
+                  <th className={`${thClass} rounded-none! text-right`}>Stok baru</th>
                 </tr>
               </thead>
               <tbody>
@@ -252,7 +253,7 @@ export default function StockChangeModal({ location, onClose, onDone }) {
                   shown.map((l) => {
                     const msg = l.problem || errors[l.item.id]
                     return (
-                      <tr key={l.item.id} className={`border-t ${l.filled ? 'bg-amber-50/60' : ''}`}>
+                      <tr key={l.item.id} className={`border-t border-slate-100 transition-colors ${l.filled ? 'bg-amber-50/70' : 'hover:bg-slate-50/70'}`}>
                         <td className="px-3 py-2">
                           <div className="font-medium text-slate-800">{l.item.name}</div>
                           <div className="text-xs text-slate-400">{l.item.category === 'bahan' ? 'Bahan' : 'Barang'} · {l.item.unit}</div>
@@ -267,9 +268,9 @@ export default function StockChangeModal({ location, onClose, onDone }) {
                             value={l.raw}
                             placeholder={mode === 'set' ? formatQty(l.before) : '0'}
                             onChange={(e) => setQty({ ...qty, [l.item.id]: e.target.value })}
-                            className={`w-full rounded border px-2 py-1 text-right text-sm ${msg ? 'border-red-400' : 'border-slate-300'}`}
+                            className={`w-full rounded-lg border bg-white px-2.5 py-1.5 text-right text-sm shadow-xs ${msg ? 'border-red-400' : 'border-slate-300'}`}
                           />
-                          {msg && <div className="mt-0.5 text-xs text-red-600">{msg}</div>}
+                          {msg && <div className="mt-1 text-xs font-medium text-red-600">{msg}</div>}
                         </td>
                         <td className="whitespace-nowrap px-3 py-2 text-right">
                           {l.filled && !l.problem ? (
@@ -289,7 +290,7 @@ export default function StockChangeModal({ location, onClose, onDone }) {
             </table>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+          <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
             <span className="mr-auto text-sm text-slate-500">
               {filledCount ? <><b className="text-slate-800">{changed.length}</b> barang akan berubah</> : 'Belum ada yang diisi'}
             </span>
@@ -303,25 +304,25 @@ export default function StockChangeModal({ location, onClose, onDone }) {
         <>
           <Alert>{error}</Alert>
           <p className="mb-3 text-sm text-slate-600">Periksa kembali sebelum disimpan. Perubahan ini akan tercatat di riwayat <b>Mutasi</b> sebagai "Penyesuaian".</p>
-          <dl className="mb-3 grid grid-cols-2 gap-2 rounded border bg-slate-50 p-3 text-sm sm:grid-cols-4">
-            <div><dt className="text-xs text-slate-400">Jenis</dt><dd className="font-medium text-slate-800">{cfg.title}</dd></div>
-            <div><dt className="text-xs text-slate-400">{kind}</dt><dd className="text-slate-800">{location.name}</dd></div>
-            <div><dt className="text-xs text-slate-400">Tanggal</dt><dd className="text-slate-800">{formatDate(date)}</dd></div>
-            <div><dt className="text-xs text-slate-400">Alasan</dt><dd className="text-slate-800">{finalNote}</dd></div>
+          <dl className="mb-4 grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm sm:grid-cols-4">
+            <div><dt className="text-xs font-medium text-slate-500">Jenis</dt><dd className="mt-0.5 font-semibold text-slate-900">{cfg.title}</dd></div>
+            <div><dt className="text-xs font-medium text-slate-500">{kind}</dt><dd className="mt-0.5 font-medium text-slate-800">{location.name}</dd></div>
+            <div><dt className="text-xs font-medium text-slate-500">Tanggal</dt><dd className="mt-0.5 font-medium text-slate-800">{formatDate(date)}</dd></div>
+            <div><dt className="text-xs font-medium text-slate-500">Alasan</dt><dd className="mt-0.5 font-medium text-slate-800">{finalNote}</dd></div>
           </dl>
-          <div className="max-h-[45vh] overflow-y-auto rounded border">
+          <div className="max-h-[45vh] overflow-y-auto rounded-xl border border-slate-200">
             <table className="w-full text-left text-sm">
-              <thead className="sticky top-0 bg-slate-50 text-slate-500">
+              <thead className="sticky top-0 z-10">
                 <tr>
-                  <th className="px-3 py-2 font-medium">Barang</th>
-                  <th className="px-3 py-2 text-right font-medium">Sebelum</th>
-                  <th className="px-3 py-2 text-right font-medium">Perubahan</th>
-                  <th className="px-3 py-2 text-right font-medium">Sesudah</th>
+                  <th className={`${thClass} rounded-none!`}>Barang</th>
+                  <th className={`${thClass} rounded-none! text-right`}>Sebelum</th>
+                  <th className={`${thClass} rounded-none! text-right`}>Perubahan</th>
+                  <th className={`${thClass} rounded-none! text-right`}>Sesudah</th>
                 </tr>
               </thead>
               <tbody>
                 {changed.map((l) => (
-                  <tr key={l.item.id} className="border-t">
+                  <tr key={l.item.id} className="border-t border-slate-100">
                     <td className="px-3 py-2 font-medium text-slate-800">{l.item.name} <span className="text-xs font-normal text-slate-400">({l.item.unit})</span></td>
                     <td className="px-3 py-2 text-right text-slate-600">{formatQty(l.before)}</td>
                     <td className={`px-3 py-2 text-right font-semibold ${deltaClass(l.delta)}`}>{signed(l.delta)}</td>
@@ -331,7 +332,7 @@ export default function StockChangeModal({ location, onClose, onDone }) {
               </tbody>
             </table>
           </div>
-          <div className="mt-4 flex justify-end gap-2">
+          <div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4">
             <Button variant="secondary" onClick={() => setStep('fill')} disabled={busy}>← Kembali ubah</Button>
             <Button variant="warning" onClick={submit} disabled={busy}>{busy ? 'Menyimpan...' : `Simpan (${changed.length} barang)`}</Button>
           </div>
@@ -346,12 +347,18 @@ function Steps({ step }) {
   const labels = ['Pilih jenis', 'Isi jumlah', 'Periksa & simpan']
   const at = order.indexOf(step)
   return (
-    <ol className="mb-4 flex items-center gap-2 text-xs">
+    <ol className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-2 text-xs">
       {labels.map((l, i) => (
         <li key={l} className="flex items-center gap-2">
-          <span className={`flex h-5 w-5 items-center justify-center rounded-full font-semibold ${i <= at ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-500'}`}>{i + 1}</span>
-          <span className={i === at ? 'font-semibold text-slate-800' : 'text-slate-500'}>{l}</span>
-          {i < labels.length - 1 && <span className="text-slate-300">—</span>}
+          <span
+            className={`flex h-6 w-6 items-center justify-center rounded-full font-bold ${
+              i < at ? 'bg-emerald-500 text-white' : i === at ? 'bg-brand-600 text-white ring-4 ring-brand-100' : 'bg-white text-slate-400 ring-1 ring-inset ring-slate-300'
+            }`}
+          >
+            {i < at ? <Icon name="check" className="h-3.5 w-3.5" strokeWidth={3} /> : i + 1}
+          </span>
+          <span className={i === at ? 'font-semibold text-slate-900' : 'text-slate-500'}>{l}</span>
+          {i < labels.length - 1 && <span className={`h-px w-6 ${i < at ? 'bg-emerald-300' : 'bg-slate-200'}`} />}
         </li>
       ))}
     </ol>

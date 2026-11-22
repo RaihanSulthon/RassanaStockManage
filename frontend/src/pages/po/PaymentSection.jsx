@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Icon } from '../../components/icons'
 import { Alert, Button, Card, ExportButtons, Field, Modal, StatusBadge, Table, inputClass } from '../../components/ui'
 import api from '../../lib/api'
 import { errorMessage, formatDate, formatMoney, todayISO } from '../../lib/format'
@@ -30,22 +31,30 @@ export default function PaymentSection({ po, onChanged }) {
 
   return (
     <Card>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold text-slate-800">Pembayaran ke Vendor</h2>
-        {po.can.pay && <Button size="sm" onClick={() => setModal({ mode: 'prepare' })}>+ Siapkan Pembayaran</Button>}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+          <Icon name="wallet" className="h-5 w-5 text-brand-600" />
+          Pembayaran ke Vendor
+        </h2>
+        {po.can.pay && (
+          <Button size="sm" onClick={() => setModal({ mode: 'prepare' })}>
+            <Icon name="plus" className="h-4 w-4" strokeWidth={2.25} />
+            Siapkan Pembayaran
+          </Button>
+        )}
       </div>
       <Alert kind={message?.kind}>{message?.text}</Alert>
 
-      <div className="mb-4 grid gap-2 sm:grid-cols-4">
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
           ['Total PO', s.total],
           ['Nilai barang diterima', s.received_value],
           ['Total tagihan', s.invoice_total],
           ['Sudah dibayar', s.paid_total],
         ].map(([l, v]) => (
-          <div key={l} className="rounded border px-3 py-2">
-            <div className="text-xs text-slate-500">{l}</div>
-            <div className="font-bold text-slate-800">{formatMoney(v || 0)}</div>
+          <div key={l} className="rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3">
+            <div className="text-xs font-medium text-slate-500">{l}</div>
+            <div className="mt-1 text-lg font-bold tracking-tight text-slate-900 tabular-nums">{formatMoney(v || 0)}</div>
           </div>
         ))}
       </div>
@@ -135,10 +144,13 @@ function PaymentModal({ po, modal, onClose, onDone }) {
   return (
     <Modal title={paying ? `Lakukan Pembayaran · ${p.invoice_number}` : p ? 'Edit Tagihan' : 'Siapkan Pembayaran'} onClose={onClose}>
       <Alert>{error}</Alert>
-      <div className="space-y-3">
+      <div className="space-y-4">
         {paying ? (
           <>
-            <div className="rounded bg-slate-50 px-3 py-2 text-sm">Nominal: <b>{formatMoney(p.invoice_amount)}</b></div>
+            <div className="flex items-center justify-between rounded-xl bg-emerald-50 px-4 py-3 text-sm ring-1 ring-inset ring-emerald-100">
+              <span className="font-medium text-emerald-700">Nominal</span>
+              <b className="text-lg font-bold text-emerald-900 tabular-nums">{formatMoney(p.invoice_amount)}</b>
+            </div>
             <Field label="Metode" error={e('method')}>
               <select value={form.method} onChange={(ev) => setForm({ ...form, method: ev.target.value })} className={inputClass}>
                 {Object.entries(METHODS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -168,7 +180,7 @@ function PaymentModal({ po, modal, onClose, onDone }) {
           <textarea rows={2} value={form.note} onChange={(ev) => setForm({ ...form, note: ev.target.value })} className={inputClass} maxLength={1000} />
         </Field>
       </div>
-      <div className="mt-5 flex justify-end gap-2">
+      <div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4">
         <Button variant="secondary" onClick={onClose}>Batal</Button>
         <Button variant={paying ? 'success' : 'primary'} onClick={submit} disabled={busy}>{busy ? 'Menyimpan...' : paying ? 'Bayar' : 'Simpan'}</Button>
       </div>

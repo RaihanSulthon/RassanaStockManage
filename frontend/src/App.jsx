@@ -8,7 +8,9 @@ import FieldDetail from './pages/fields/FieldDetail'
 import FieldList from './pages/fields/FieldList'
 import Login from './pages/Login'
 import Payments from './pages/Payments'
-import Usage from './pages/Usage'
+import UsageDetail from './pages/usage/UsageDetail'
+import UsageForm from './pages/usage/UsageForm'
+import UsageList from './pages/usage/UsageList'
 import Users from './pages/Users'
 import PoDetail from './pages/po/PoDetail'
 import PoList from './pages/po/PoList'
@@ -44,7 +46,7 @@ function App() {
             path="/grafik"
             element={
               <LazyBoundary>
-                <Suspense fallback={<div className="rounded-lg bg-white p-6 shadow">Memuat grafik...</div>}>
+                <Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 shadow-sm">Memuat grafik...</div>}>
                   <GrafikPage />
                 </Suspense>
               </LazyBoundary>
@@ -68,8 +70,13 @@ function App() {
           {/* Alamat lama sebelum menu digabung ke Gudang */}
           <Route path="/master/*" element={<Navigate to="/warehouses" replace />} />
 
+          {/* Pemakaian harian: daftar & detail untuk User/Operation1/Admin; mencatat hanya User & Operation1. */}
           <Route element={<ProtectedRoute roles={[USER, OPERATION1, ADMIN]} />}>
-            <Route path="/usage" element={<Usage />} />
+            <Route path="/usage" element={<UsageList />} />
+            <Route path="/usage/:id" element={<UsageDetail />} />
+          </Route>
+          <Route element={<ProtectedRoute roles={[USER, OPERATION1]} redirectTo="/usage" />}>
+            <Route path="/usage/new" element={<UsageForm />} />
           </Route>
 
           {/* Pengiriman gudang -> lapangan: dikirim Logistic, diterima Operation1/User, dipantau role lain. */}

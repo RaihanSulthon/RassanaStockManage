@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import DocList from '../../components/DocList'
 import { LinkButton, StatusBadge } from '../../components/ui'
+import { Icon } from '../../components/icons'
 import { useAuth } from '../../context/AuthContext'
 import { formatDate, formatDateTime } from '../../lib/format'
 
@@ -14,9 +15,9 @@ export default function PrList() {
       subtitle={isOp ? 'Permintaan pembelian dari gudang ke Purchasing, mengacu pada stok minimal & maksimal.' : 'PR dari gudang. Validasi dengan data stok lalu buatkan PO.'}
       endpoint="/purchase-requisitions"
       statuses={[...(isOp ? [['draft', 'Draft']] : []), ['submitted', 'Menunggu Purchasing'], ['processed', 'Sudah dibuat PO']]}
-      actions={isOp && <LinkButton to="/pr/new">+ Buat PR (estimasi)</LinkButton>}
+      actions={isOp && <LinkButton to="/pr/new"><Icon name="plus" className="h-4 w-4" strokeWidth={2.25} />Buat PR (estimasi)</LinkButton>}
       columns={[
-        { label: 'Nomor', render: (r) => <Link to={`/pr/${r.id}`} className="font-medium text-blue-600 hover:underline">{r.number}</Link> },
+        { label: 'Nomor', render: (r) => <Link to={`/pr/${r.id}`} className="link font-semibold whitespace-nowrap">{r.number}</Link> },
         { label: 'Gudang', render: (r) => r.warehouse?.name },
         { label: 'Dari UR', render: (r) => r.user_request?.number || <span className="text-slate-400">Estimasi</span> },
         { label: 'Periode', render: (r) => r.period_label },
@@ -25,8 +26,8 @@ export default function PrList() {
         { label: 'Dibutuhkan', render: (r) => formatDate(r.needed_date) },
         { label: 'Item', render: (r) => r.items_count },
         { label: 'Status', render: (r) => <StatusBadge status={r.status} label={r.status_label} /> },
-        { label: 'PO', render: (r) => (r.purchase_order ? <Link to={`/po/${r.purchase_order.id}`} className="text-blue-600 hover:underline">{r.purchase_order.number}</Link> : '-') },
-        { label: '', className: 'text-right', render: (r) => <Link to={`/pr/${r.id}`} className="text-blue-600 hover:underline">Buka</Link> },
+        { label: 'PO', render: (r) => (r.purchase_order ? <Link to={`/po/${r.purchase_order.id}`} className="link">{r.purchase_order.number}</Link> : '-') },
+        { label: '', className: 'text-right', render: (r) => <Link to={`/pr/${r.id}`} className="link">Buka</Link> },
       ]}
     />
   )

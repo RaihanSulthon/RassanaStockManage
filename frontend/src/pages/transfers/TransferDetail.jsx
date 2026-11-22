@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import LineItemsEditor, { newLine } from '../../components/LineItemsEditor'
-import { Alert, Button, Card, ExportButtons, Field, Info, PageHeader, StatusBadge, Table, Timeline, inputClass } from '../../components/ui'
+import { Alert, Button, Card, ExportButtons, Field, Info, Loading, PageHeader, StatusBadge, Table, Timeline, inputClass } from '../../components/ui'
 import { useAuth } from '../../context/AuthContext'
 import api from '../../lib/api'
 import { errorMessage, formatDate, formatDateTime, formatQty, todayISO } from '../../lib/format'
 import { useApi, useItems, useLocations } from '../../lib/hooks'
 import { toast } from '../../lib/toast'
+import { Icon } from '../../components/icons'
 
 export default function TransferDetail() {
   const { id } = useParams()
@@ -75,7 +76,7 @@ function TransferCreate() {
       <PageHeader back="/transfers" title="Kirim Barang ke Lapangan" subtitle={ur ? `Berdasarkan ${ur.number} dari ${ur.field?.name}` : 'Pilih lapangan tujuan, lalu pilih barang satu per satu beserta jumlahnya.'} />
       <Card>
         <Alert>{error}</Alert>
-        <div className="mb-4 grid gap-3 sm:grid-cols-4">
+        <div className="mb-5 grid gap-4 sm:grid-cols-4">
           <Field label="Dari gudang" error={errors.from_location_id?.[0]}>
             <select value={from} disabled={!!ur} onChange={(e) => setForm({ ...form, from: e.target.value, to: '' })} className={inputClass}>
               {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
@@ -110,13 +111,16 @@ function TransferCreate() {
               render: (r) => {
                 if (!r.item_id || r.quantity === '') return '-'
                 const after = Number(stock[r.item_id] ?? 0) - Number(r.quantity)
-                return after < 0 ? <span className="font-semibold text-red-600">Stok kurang {formatQty(-after)}</span> : <b>{formatQty(after)}</b>
+                return after < 0 ? <span className="font-semibold text-red-600">Stok kurang {formatQty(-after)}</span> : <b className="font-semibold text-slate-900">{formatQty(after)}</b>
               },
             },
           ]}
         />
-        <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t pt-4">
-          <span className="mr-auto text-sm text-slate-500">{filled.length} barang akan dikirim</span>
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
+          <span className="mr-auto inline-flex items-center gap-2 text-sm text-slate-500">
+            <Icon name="truck" className="h-4.5 w-4.5 text-slate-400" />
+            <b className="font-semibold text-slate-900">{filled.length}</b> barang akan dikirim
+          </span>
           <Button onClick={submit} disabled={busy || !filled.length || !form.to}>{busy ? 'Mengirim...' : 'Kirim ke Lapangan'}</Button>
         </div>
       </Card>
@@ -131,11 +135,11 @@ const RESOLUTIONS = [
 ]
 
 const SHORTAGE_STYLE = {
-  open: 'bg-red-100 text-red-700',
-  in_transit: 'bg-amber-100 text-amber-800',
-  lost: 'bg-slate-200 text-slate-700',
-  returned: 'bg-blue-100 text-blue-800',
-  arrived: 'bg-green-100 text-green-800',
+  open: 'bg-red-50 text-red-700 ring-red-600/20',
+  in_transit: 'bg-amber-50 text-amber-800 ring-amber-600/25',
+  lost: 'bg-slate-100 text-slate-700 ring-slate-500/20',
+  returned: 'bg-blue-50 text-blue-700 ring-blue-600/20',
+  arrived: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
 }
 
 /** Detail pengiriman: lapangan mencatat penerimaan; Logistic menindaklanjuti selisih; lapangan mencatat susulan. */
@@ -149,8 +153,8 @@ function TransferView({ id }) {
   const [message, setMessage] = useState(null)
   const [busy, setBusy] = useState('')
 
-  if (loading && !t) return <Card>Memuat...</Card>
-  if (!t) return <Card><Alert>{error}</Alert><Link to="/transfers" className="text-blue-600">← Kembali</Link></Card>
+  if (loading && !t) return <Card><Loading /></Card>
+  if (!t) return <Card><Alert>{error}</Alert><Link to="/transfers" className="link">← Kembali</Link></Card>
 
   const showStock = t.items.some((l) => 'stock_before' in l)
   const val = (l) => qty[l.id] ?? String(l.quantity_sent)
@@ -201,10 +205,10 @@ function TransferView({ id }) {
         {t.can.export && <ExportButtons url={`/transfers/${t.id}/export`} filename={`pengiriman-${t.number}`} onError={(text) => setMessage({ kind: 'error', text })} />}
       </PageHeader>
       <Card>
-        <dl className="grid gap-3 sm:grid-cols-4">
+        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Info label="Tanggal kirim">{formatDate(t.transfer_date)}</Info>
           <Info label="Dikirim oleh">{t.sender?.name}</Info>
-          <Info label="UR">{t.user_request ? <Link className="text-blue-600 hover:underline" to={`/ur/${t.user_request.id}`}>{t.user_request.number}</Link> : '-'}</Info>
+          <Info label="UR">{t.user_request ? <Link className="link" to={`/ur/${t.user_request.id}`}>{t.user_request.number}</Link> : '-'}</Info>
           <Info label="Diterima">{t.received_at ? `${t.receiver?.name} · ${formatDateTime(t.received_at)}` : '-'}</Info>
           {t.note && <Info label="Catatan kirim">{t.note}</Info>}
           {t.received_note && <Info label="Catatan terima">{t.received_note}</Info>}
@@ -228,8 +232,8 @@ function TransferView({ id }) {
               render: (l) =>
                 t.can.receive ? (
                   <>
-                    <input type="number" min="0" max={l.quantity_sent} step="any" value={val(l)} onChange={(e) => setQty({ ...qty, [l.id]: e.target.value })} className={`w-full rounded border px-2 py-1.5 text-right ${Number(val(l) || 0) > l.quantity_sent ? 'border-red-400' : 'border-slate-300'}`} />
-                    {Number(val(l) || 0) > l.quantity_sent && <div className="mt-0.5 text-xs text-red-600">Maks. {formatQty(l.quantity_sent)}</div>}
+                    <input type="number" min="0" max={l.quantity_sent} step="any" value={val(l)} onChange={(e) => setQty({ ...qty, [l.id]: e.target.value })} className={`w-full rounded-lg border bg-white px-2.5 py-1.5 text-right text-sm shadow-xs ${Number(val(l) || 0) > l.quantity_sent ? 'border-red-400' : 'border-slate-300'}`} />
+                    {Number(val(l) || 0) > l.quantity_sent && <div className="mt-1 text-xs font-medium text-red-600">Maks. {formatQty(l.quantity_sent)}</div>}
                   </>
                 ) : (
                   formatQty(l.quantity_received)
@@ -242,7 +246,7 @@ function TransferView({ id }) {
                 const rec = t.can.receive ? Number(val(l) || 0) : l.quantity_received
                 if (rec === null || rec === undefined) return '-'
                 const d = rec - l.quantity_sent
-                return d === 0 ? <span className="text-green-600">sesuai</span> : <span className={d < 0 ? 'text-red-600' : 'text-blue-600'}>{d > 0 ? '+' : ''}{formatQty(d)}</span>
+                return d === 0 ? <span className="font-medium text-emerald-600">sesuai</span> : <span className={`font-semibold ${d < 0 ? 'text-red-600' : 'text-blue-600'}`}>{d > 0 ? '+' : ''}{formatQty(d)}</span>
               },
             },
             {
@@ -250,7 +254,7 @@ function TransferView({ id }) {
               render: (l) =>
                 l.shortage_status ? (
                   <div className="space-y-0.5">
-                    <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${SHORTAGE_STYLE[l.shortage_status]}`}>{l.shortage_label}</span>
+                    <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${SHORTAGE_STYLE[l.shortage_status]}`}>{l.shortage_label}</span>
                     {l.shortage_note && <div className="text-xs text-slate-500">{l.shortage_note}</div>}
                     {l.shortage_resolver && <div className="text-xs text-slate-400">{l.shortage_resolver.name} · {formatDateTime(l.shortage_resolved_at)}</div>}
                   </div>
@@ -262,7 +266,7 @@ function TransferView({ id }) {
           ]}
         />
         {t.can.receive && (
-          <div className="mt-5 flex flex-wrap items-end justify-end gap-2 border-t pt-4">
+          <div className="mt-5 flex flex-wrap items-end justify-end gap-3 border-t border-slate-100 pt-4">
             <Field label="Catatan penerimaan (opsional)" className="mr-auto w-full sm:w-96">
               <input value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} maxLength={1000} />
             </Field>
@@ -273,19 +277,19 @@ function TransferView({ id }) {
 
       {t.can.resolve && (
         <Card>
-          <h2 className="mb-1 font-semibold text-slate-800">Tindak Lanjut Selisih</h2>
-          <p className="mb-3 text-sm text-slate-500">Lapangan menerima lebih sedikit dari yang dikirim. Cek kembali, lalu tentukan apa yang terjadi pada setiap selisih.</p>
+          <h2 className="mb-1 text-base font-semibold text-slate-900">Tindak Lanjut Selisih</h2>
+          <p className="mb-4 text-sm text-slate-500">Lapangan menerima lebih sedikit dari yang dikirim. Cek kembali, lalu tentukan apa yang terjadi pada setiap selisih.</p>
           <div className="space-y-3">
             {openLines.map((l) => (
-              <div key={l.id} className="rounded border p-3">
-                <div className="mb-2 text-sm">
-                  <b className="text-slate-800">{l.name}</b>: dikirim {formatQty(l.quantity_sent)}, diterima {formatQty(l.quantity_received)},{' '}
+              <div key={l.id} className="rounded-xl border border-slate-200 p-4">
+                <div className="mb-3 text-sm text-slate-600">
+                  <b className="font-semibold text-slate-900">{l.name}</b>: dikirim {formatQty(l.quantity_sent)}, diterima {formatQty(l.quantity_received)},{' '}
                   <span className="font-semibold text-red-600">selisih {formatQty(l.outstanding)} {l.unit}</span>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-3">
                   {RESOLUTIONS.map(([v, label, desc]) => (
-                    <label key={v} className={`cursor-pointer rounded border p-2 text-sm ${resolve[l.id]?.resolution === v ? 'border-slate-900 bg-slate-50' : 'border-slate-200 hover:border-slate-400'}`}>
-                      <span className="flex items-center gap-2 font-medium text-slate-800">
+                    <label key={v} className={`cursor-pointer rounded-lg border-2 p-3 text-sm transition ${resolve[l.id]?.resolution === v ? 'border-brand-500 bg-brand-50/50 ring-4 ring-brand-100' : 'border-slate-200 hover:border-brand-300'}`}>
+                      <span className="flex items-center gap-2 font-semibold text-slate-900">
                         <input type="radio" name={`res-${l.id}`} checked={resolve[l.id]?.resolution === v} onChange={() => setResolve({ ...resolve, [l.id]: { ...resolve[l.id], resolution: v } })} />
                         {label}
                       </span>
@@ -298,12 +302,12 @@ function TransferView({ id }) {
                   value={resolve[l.id]?.note || ''}
                   onChange={(e) => setResolve({ ...resolve, [l.id]: { ...resolve[l.id], note: e.target.value } })}
                   maxLength={255}
-                  className="mt-2 w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
+                  className="mt-3 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-xs"
                 />
               </div>
             ))}
           </div>
-          <div className="mt-4 flex justify-end">
+          <div className="mt-5 flex justify-end border-t border-slate-100 pt-4">
             <Button onClick={submitResolve} disabled={!!busy}>{busy === 'resolve' ? 'Menyimpan...' : 'Simpan Tindak Lanjut'}</Button>
           </div>
         </Card>
@@ -311,8 +315,8 @@ function TransferView({ id }) {
 
       {t.can.receive_late && (
         <Card>
-          <h2 className="mb-1 font-semibold text-slate-800">Terima Barang Susulan</h2>
-          <p className="mb-3 text-sm text-slate-500">Logistic menandai barang berikut tertinggal di perjalanan. Saat barangnya sampai, hitung lalu catat di sini.</p>
+          <h2 className="mb-1 text-base font-semibold text-slate-900">Terima Barang Susulan</h2>
+          <p className="mb-4 text-sm text-slate-500">Logistic menandai barang berikut tertinggal di perjalanan. Saat barangnya sampai, hitung lalu catat di sini.</p>
           <Table
             rows={lateLines}
             columns={[
@@ -322,12 +326,12 @@ function TransferView({ id }) {
                 label: 'Diterima sekarang',
                 className: 'w-40',
                 render: (l) => (
-                  <input type="number" min="0" max={l.outstanding} step="any" value={late[l.id] ?? ''} placeholder="0" onChange={(e) => setLate({ ...late, [l.id]: e.target.value })} className="w-full rounded border border-slate-300 px-2 py-1.5 text-right" />
+                  <input type="number" min="0" max={l.outstanding} step="any" value={late[l.id] ?? ''} placeholder="0" onChange={(e) => setLate({ ...late, [l.id]: e.target.value })} className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm shadow-xs text-right" />
                 ),
               },
             ]}
           />
-          <div className="mt-4 flex justify-end">
+          <div className="mt-5 flex justify-end border-t border-slate-100 pt-4">
             <Button variant="success" onClick={submitLate} disabled={!!busy}>{busy === 'late' ? 'Menyimpan...' : 'Catat Barang Susulan'}</Button>
           </div>
         </Card>

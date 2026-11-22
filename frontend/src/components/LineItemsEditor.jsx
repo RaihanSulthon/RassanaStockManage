@@ -1,4 +1,6 @@
 import { formatQty } from '../lib/format'
+import { Icon } from './icons'
+import { inputSmClass, thClass } from './ui'
 
 let seq = 0
 // eslint-disable-next-line react-refresh/only-export-components
@@ -29,35 +31,35 @@ export default function LineItemsEditor({
 
   return (
     <div>
-      <div className="overflow-x-auto">
+      <div className="-mx-1 overflow-x-auto px-1">
         <table className="w-full text-left text-sm">
-          <thead className="border-b text-slate-500">
+          <thead>
             <tr>
-              <th className="w-8 py-2 pr-2">#</th>
-              <th className="min-w-48 py-2 pr-2">Barang</th>
-              <th className="w-20 py-2 pr-2">Satuan</th>
+              <th className={`${thClass} w-10`}>#</th>
+              <th className={`${thClass} min-w-52`}>Barang</th>
+              <th className={`${thClass} w-20`}>Satuan</th>
               {extraColumns.map((c, i) => (
-                <th key={i} className={`py-2 pr-2 ${c.className || ''}`}>
+                <th key={i} className={`${thClass} ${c.className || ''}`}>
                   {c.label}
                 </th>
               ))}
-              <th className="w-32 py-2 pr-2">{qtyLabel}</th>
-              {showNote && <th className="py-2 pr-2">Catatan</th>}
-              {editable && <th className="w-8" />}
+              <th className={`${thClass} w-36`}>{qtyLabel}</th>
+              {showNote && <th className={`${thClass} min-w-40`}>Catatan</th>}
+              {editable && <th className={`${thClass} w-10`} />}
             </tr>
           </thead>
           <tbody>
             {rows.map((r, i) => {
               const item = byId[r.item_id]
               return (
-                <tr key={r.key} className="border-b align-top last:border-0">
-                  <td className="py-2 pr-2 text-slate-400">{i + 1}</td>
-                  <td className="py-2 pr-2">
+                <tr key={r.key} className="border-b border-slate-100 align-middle last:border-0">
+                  <td className="px-3 py-2.5 text-xs font-medium text-slate-400">{i + 1}</td>
+                  <td className="px-3 py-2.5">
                     {editable ? (
                       <select
                         value={r.item_id}
                         onChange={(e) => update(r.key, { item_id: e.target.value ? Number(e.target.value) : '' })}
-                        className="w-full rounded border border-slate-300 px-2 py-1.5"
+                        className={inputSmClass}
                       >
                         <option value="">— Pilih barang —</option>
                         {groups.map((g) =>
@@ -75,15 +77,15 @@ export default function LineItemsEditor({
                     ) : (
                       <span className="font-medium text-slate-800">{r.name || item?.name}</span>
                     )}
-                    {err(i, 'item_id') && <p className="mt-1 text-xs text-red-600">{err(i, 'item_id')}</p>}
+                    {err(i, 'item_id') && <p className="mt-1 text-xs font-medium text-red-600">{err(i, 'item_id')}</p>}
                   </td>
-                  <td className="py-2 pr-2 text-slate-500">{r.unit || item?.unit || '-'}</td>
+                  <td className="px-3 py-2.5 text-slate-500">{r.unit || item?.unit || '-'}</td>
                   {extraColumns.map((c, ci) => (
-                    <td key={ci} className={`py-2 pr-2 ${c.className || ''}`}>
+                    <td key={ci} className={`px-3 py-2.5 ${c.className || ''}`}>
                       {c.render(r, i, item)}
                     </td>
                   ))}
-                  <td className="py-2 pr-2">
+                  <td className="px-3 py-2.5">
                     {editable ? (
                       <input
                         type="number"
@@ -92,21 +94,21 @@ export default function LineItemsEditor({
                         step="any"
                         value={r[qtyField]}
                         onChange={(e) => update(r.key, { [qtyField]: e.target.value })}
-                        className="w-full rounded border border-slate-300 px-2 py-1.5"
+                        className={inputSmClass}
                       />
                     ) : (
-                      <span className="font-semibold">{formatQty(r[qtyField])}</span>
+                      <span className="font-semibold text-slate-900">{formatQty(r[qtyField])}</span>
                     )}
-                    {err(i, qtyField) && <p className="mt-1 text-xs text-red-600">{err(i, qtyField)}</p>}
+                    {err(i, qtyField) && <p className="mt-1 text-xs font-medium text-red-600">{err(i, qtyField)}</p>}
                   </td>
                   {showNote && (
-                    <td className="py-2 pr-2">
+                    <td className="px-3 py-2.5">
                       {editable ? (
                         <input
                           value={r.note || ''}
                           maxLength={255}
                           onChange={(e) => update(r.key, { note: e.target.value })}
-                          className="w-full rounded border border-slate-300 px-2 py-1.5"
+                          className={inputSmClass}
                         />
                       ) : (
                         <span className="text-slate-600">{r.note || '-'}</span>
@@ -114,14 +116,15 @@ export default function LineItemsEditor({
                     </td>
                   )}
                   {editable && (
-                    <td className="py-2 text-right">
+                    <td className="px-1 py-2.5 text-right">
                       <button
                         type="button"
                         onClick={() => remove(r.key)}
                         title="Hapus baris"
-                        className="px-1 text-lg leading-none text-red-500 hover:text-red-700"
+                        aria-label="Hapus baris"
+                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
                       >
-                        ×
+                        <Icon name="trash" className="h-4.5 w-4.5" />
                       </button>
                     </td>
                   )}
@@ -131,14 +134,15 @@ export default function LineItemsEditor({
           </tbody>
         </table>
       </div>
-      {errors.items && <p className="mt-2 text-sm text-red-600">{errors.items[0]}</p>}
+      {errors.items && <p className="mt-2 text-sm font-medium text-red-600">{errors.items[0]}</p>}
       {editable && (
         <button
           type="button"
           onClick={() => setRows((rs) => [...rs, newLine()])}
-          className="mt-3 text-sm font-medium text-blue-600 hover:underline"
+          className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-dashed border-brand-300 bg-brand-50/50 px-3 py-1.5 text-sm font-semibold text-brand-700 transition hover:border-brand-400 hover:bg-brand-50"
         >
-          + Tambah baris
+          <Icon name="plus" className="h-4 w-4" strokeWidth={2.25} />
+          Tambah baris
         </button>
       )}
     </div>

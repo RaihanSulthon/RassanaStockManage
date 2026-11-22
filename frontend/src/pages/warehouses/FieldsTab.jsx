@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Button, Card } from '../../components/ui'
+import { Icon } from '../../components/icons'
+import { Button, Card, EmptyState, SearchInput, Segmented } from '../../components/ui'
 import { useDebounced } from '../../lib/hooks'
 import FieldCards from '../fields/FieldCards'
 import LocationFormModal from './LocationFormModal'
@@ -25,21 +26,9 @@ export default function FieldsTab({ warehouse, fields, canManage, reload }) {
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {fields.length > 0 && (
           <>
-            <input
-              type="search"
-              placeholder="Cari lapangan / alamat..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="min-w-0 flex-1 rounded border border-slate-300 px-3 py-1.5 text-sm sm:max-w-xs"
-            />
-            <div className="flex rounded border border-slate-300 text-sm">
-              {[['active', 'Aktif'], ['inactive', 'Nonaktif'], ['all', 'Semua']].map(([v, l]) => (
-                <button key={v} onClick={() => setStatus(v)} className={`px-3 py-1.5 ${status === v ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
-                  {l}
-                </button>
-              ))}
-            </div>
-            <span className="text-sm text-slate-500">{fields.length} lapangan</span>
+            <SearchInput placeholder="Cari lapangan / alamat..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full sm:w-72" />
+            <Segmented options={[['active', 'Aktif'], ['inactive', 'Nonaktif'], ['all', 'Semua']]} value={status} onChange={setStatus} />
+            <span className="text-sm font-medium text-slate-500">{fields.length} lapangan</span>
           </>
         )}
         {canManage && (
@@ -50,25 +39,26 @@ export default function FieldsTab({ warehouse, fields, canManage, reload }) {
             disabled={!warehouse.is_active}
             title={!warehouse.is_active ? 'Aktifkan gudang terlebih dahulu' : undefined}
           >
-            + Lapangan
+            <Icon name="plus" className="h-4 w-4" strokeWidth={2.25} />
+            Lapangan
           </Button>
         )}
       </div>
 
-      <p className="mb-3 text-sm text-slate-500">Pilih lapangan untuk melihat stok barang &amp; bahan di lapangan tersebut.</p>
+      <p className="mb-4 text-sm text-slate-500">Pilih lapangan untuk melihat stok barang &amp; bahan di lapangan tersebut.</p>
 
       {fields.length === 0 ? (
-        <div className="py-8 text-center text-slate-500">
+        <EmptyState icon="field">
           Belum ada lapangan di gudang ini.
           {canManage && warehouse.is_active && (
             <>
               {' '}
-              <button className="text-blue-600 hover:underline" onClick={() => setCreating(true)}>Tambah lapangan pertama</button>.
+              <button className="link" onClick={() => setCreating(true)}>Tambah lapangan pertama</button>.
             </>
           )}
-        </div>
+        </EmptyState>
       ) : shown.length === 0 ? (
-        <p className="py-6 text-center text-slate-500">Tidak ada lapangan yang cocok.</p>
+        <EmptyState icon="search">Tidak ada lapangan yang cocok.</EmptyState>
       ) : (
         <FieldCards fields={shown} linkTo={(f) => `/warehouses/${warehouse.id}/fields/${f.id}`} />
       )}

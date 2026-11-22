@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import StockPanel from '../../components/StockPanel'
-import { Alert, Button, PageHeader } from '../../components/ui'
+import { Icon } from '../../components/icons'
+import { Alert, Badge, Button, Loading, PageHeader, Tabs } from '../../components/ui'
 import { useAuth } from '../../context/AuthContext'
 import api from '../../lib/api'
 import { errorMessage } from '../../lib/format'
@@ -57,7 +58,7 @@ export default function WarehouseDetail() {
     }
   }
 
-  if (loading && !data) return <p className="py-6 text-center text-slate-500">Memuat...</p>
+  if (loading && !data) return <Loading />
   if (!warehouse) {
     return (
       <div>
@@ -76,14 +77,22 @@ export default function WarehouseDetail() {
         title={
           <>
             Gudang {warehouse.name}
-            {!warehouse.is_active && <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 align-middle text-xs font-semibold text-slate-600">Nonaktif</span>}
+            {!warehouse.is_active && <Badge className="ml-2">Nonaktif</Badge>}
           </>
         }
-        subtitle={warehouse.address || 'Alamat belum diisi'}
+        subtitle={
+          <span className="inline-flex items-center gap-1.5">
+            <Icon name="pin" className="h-4 w-4 shrink-0 text-slate-400" />
+            {warehouse.address || 'Alamat belum diisi'}
+          </span>
+        }
       >
         {isAdmin && (
           <>
-            <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>Edit Gudang</Button>
+            <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
+              <Icon name="pencil" className="h-4 w-4" />
+              Edit Gudang
+            </Button>
             <Button
               size="sm"
               variant="danger"
@@ -91,6 +100,7 @@ export default function WarehouseDetail() {
               disabled={!deletable}
               title={deletable ? undefined : 'Gudang yang sudah punya barang atau lapangan tidak bisa dihapus. Nonaktifkan saja.'}
             >
+              <Icon name="trash" className="h-4 w-4" />
               Hapus Gudang
             </Button>
           </>
@@ -99,17 +109,7 @@ export default function WarehouseDetail() {
 
       <Alert>{pageError}</Alert>
 
-      <div className="flex gap-1 overflow-x-auto border-b">
-        {tabs.map(([v, l]) => (
-          <button
-            key={v}
-            onClick={() => setTab(v)}
-            className={`-mb-px whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium ${tab === v ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
-          >
-            {l}
-          </button>
-        ))}
-      </div>
+      <Tabs tabs={tabs} value={tab} onChange={setTab} />
 
       {tab === 'stok' && <StockPanel key={warehouse.id} location={warehouse} canAdjust={canManageWarehouse(user.role)} />}
       {tab === 'barang' && <ItemsTab warehouse={warehouse} onChanged={reload} />}

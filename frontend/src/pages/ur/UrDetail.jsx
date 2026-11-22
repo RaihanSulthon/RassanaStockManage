@@ -1,6 +1,7 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import LineItemsEditor, { newLine } from '../../components/LineItemsEditor'
-import { Alert, Button, Card, ExportButtons, Field, Info, PageHeader, StatusBadge, Stepper, Timeline, inputClass } from '../../components/ui'
+import { Alert, Button, Card, ExportButtons, Field, Info, Loading, PageHeader, StatusBadge, Stepper, Timeline, inputClass } from '../../components/ui'
+import { Icon } from '../../components/icons'
 import { useAuth } from '../../context/AuthContext'
 import { formatDate, formatDateTime, formatQty, todayISO } from '../../lib/format'
 import { isFieldRole } from '../../lib/roles'
@@ -53,8 +54,8 @@ export default function UrDetail() {
   const whId = user.role === 'logistic' ? doc?.warehouse?.id : null // stok gudang hanya untuk Logistic
   const whStock = useApi(whId ? '/stock/balances' : null, { location_id: whId }).data?.data || {}
 
-  if (d.loading) return <Card>Memuat...</Card>
-  if (!isNew && !doc) return <Card><Alert>{d.message?.text}</Alert><Link to="/ur" className="text-blue-600">← Kembali</Link></Card>
+  if (d.loading) return <Card><Loading /></Card>
+  if (!isNew && !doc) return <Card><Alert>{d.message?.text}</Alert><Link to="/ur" className="link">← Kembali</Link></Card>
 
   const can = doc?.can || {}
   const editable = isNew || (can.update && editing)
@@ -71,9 +72,9 @@ export default function UrDetail() {
           </span>
         )}
       >
-        {!isNew && can.update && !editing && <Button size="sm" onClick={d.startEdit} disabled={busy}>Edit</Button>}
+        {!isNew && can.update && !editing && <Button size="sm" onClick={d.startEdit} disabled={busy}><Icon name="pencil" className="h-4 w-4" />Edit</Button>}
         {!isNew && can.export && !editing && <ExportButtons url={`/user-requests/${id}/export`} filename={doc.number} onError={(t) => d.setMessage({ kind: 'error', text: t })} />}
-        {!isNew && can.delete && !editing && <Button size="sm" variant="danger" onClick={() => d.remove()} disabled={busy}>Hapus</Button>}
+        {!isNew && can.delete && !editing && <Button size="sm" variant="danger" onClick={() => d.remove()} disabled={busy}><Icon name="trash" className="h-4 w-4" />Hapus</Button>}
       </PageHeader>
 
       {!isNew && (
@@ -84,21 +85,21 @@ export default function UrDetail() {
             const current = (viaPr ? STEP_PR : STEP_DIRECT)[doc.progress] ?? 1
             return <Stepper steps={steps} current={current} done={current >= steps.length} />
           })()}
-          <dl className="mt-3 grid gap-3 sm:grid-cols-4">
+          <dl className="mt-5 grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2 lg:grid-cols-4">
             <Info label="Dibuat oleh">{doc.creator?.name}</Info>
             <Info label="Dikirim">{formatDateTime(doc.submitted_at)}</Info>
             <Info label="Dibutuhkan tanggal">{formatDate(doc.needed_date)}</Info>
             <Info label="PR">
               {!doc.purchase_requisition ? '-'
                 : isFieldRole(user.role) ? doc.purchase_requisition.number
-                  : <Link className="text-blue-600 hover:underline" to={`/pr/${doc.purchase_requisition.id}`}>{doc.purchase_requisition.number}</Link>}
+                  : <Link className="link" to={`/pr/${doc.purchase_requisition.id}`}>{doc.purchase_requisition.number}</Link>}
             </Info>
           </dl>
           {doc.transfers?.length > 0 && (
             <div className="mt-3 text-sm text-slate-600">
               Pengiriman barang:{' '}
               {doc.transfers.map((t) => (
-                <Link key={t.id} to={`/transfers/${t.id}`} className="mr-2 text-blue-600 hover:underline">{t.number} ({t.status_label})</Link>
+                <Link key={t.id} to={`/transfers/${t.id}`} className="mr-2 link">{t.number} ({t.status_label})</Link>
               ))}
             </div>
           )}
@@ -109,7 +110,7 @@ export default function UrDetail() {
         <Alert kind={d.message?.kind}>{d.message?.text}</Alert>
         {!isNew && PROGRESS_NOTE[doc.progress] && <Alert kind={PROGRESS_NOTE[doc.progress][0]}>{PROGRESS_NOTE[doc.progress][1]}</Alert>}
 
-        <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <div className="mb-5 grid gap-4 sm:grid-cols-3">
           {isNew && fields.length > 1 && (
             <Field label="Lapangan" error={d.errors.field_id?.[0]}>
               <select value={form.field_id} onChange={(e) => setForm({ ...form, field_id: e.target.value })} className={inputClass}>
@@ -141,7 +142,7 @@ export default function UrDetail() {
         />
 
         {editable && (
-          <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t pt-4">
+          <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
             {isNew ? <span className="mr-auto text-sm text-slate-500">Simpan sebagai draft dulu. Tombol kirim muncul setelah data tersimpan.</span>
               : d.dirty && <span className="mr-auto text-sm text-amber-600">Ada perubahan yang belum disimpan</span>}
             {!isNew && <Button variant="secondary" onClick={d.cancelEdit} disabled={busy}>Batal</Button>}
@@ -150,7 +151,7 @@ export default function UrDetail() {
         )}
 
         {!editable && !isNew && (can.submit || can.create_pr || can.transfer) && (
-          <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t pt-4">
+          <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
             {can.submit && (
               <>
                 <span className="mr-auto text-sm text-slate-500">Pastikan data sudah benar. Klik Edit di atas jika masih perlu diubah.</span>

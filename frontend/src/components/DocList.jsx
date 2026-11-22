@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { todayISO } from '../lib/format'
 import { useApi, useDebounced } from '../lib/hooks'
-import { Alert, Card, ExportButtons, PageHeader, Pager, Table } from './ui'
+import { Alert, Card, ExportButtons, PageHeader, Pager, SearchInput, Segmented, Table, selectSmClass } from './ui'
+import { Icon } from './icons'
 
 const PERIODS = [
   ['all', 'Semua'],
@@ -74,57 +75,59 @@ export default function DocList({ title, subtitle, endpoint, statuses = [], colu
       </PageHeader>
       {intro}
       <Card>
-        <div className="mb-3 flex flex-wrap items-end gap-2">
+        <div className="mb-4 flex flex-wrap items-end gap-3">
           {statuses.length > 0 && (
-            <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-sm">
-              <option value="">Semua status</option>
-              {statuses.map(([v, l]) => (
-                <option key={v} value={v}>
-                  {l}
-                </option>
-              ))}
-            </select>
+            <label className="block">
+              <span className="mb-1 block text-xs font-medium text-slate-500">Status</span>
+              <select value={status} onChange={(e) => setStatus(e.target.value)} className={selectSmClass}>
+                <option value="">Semua status</option>
+                {statuses.map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
           {periodFilter ? (
             <>
-              <div className="flex rounded border border-slate-300 text-sm">
-                {PERIODS.map(([v, l]) => (
-                  <button key={v} onClick={reset(() => setPeriod(v))} className={`px-2.5 py-1.5 ${period === v ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
-                    {l}
-                  </button>
-                ))}
+              <div>
+                <span className="mb-1 block text-xs font-medium text-slate-500">Periode</span>
+                <Segmented options={PERIODS} value={period} onChange={(v) => reset(() => setPeriod(v))()} />
               </div>
               {['harian', 'mingguan', 'bulanan'].includes(period) && (
-                <label className="text-xs text-slate-500">
-                  Tanggal acuan
-                  <input type="date" value={ref} max={todayISO()} onChange={reset((e) => setRef(e.target.value || todayISO()))} className="ml-1 rounded border border-slate-300 px-2 py-1 text-sm text-slate-700" />
+                <label className="block">
+                  <span className="mb-1 block text-xs font-medium text-slate-500">Tanggal acuan</span>
+                  <input type="date" value={ref} max={todayISO()} onChange={reset((e) => setRef(e.target.value || todayISO()))} className={selectSmClass} />
                 </label>
               )}
             </>
           ) : null}
           {(!periodFilter || period === 'custom') && (
             <>
-              <label className="text-xs text-slate-500">
-                Dari
-                <input type="date" value={custom.from} onChange={reset((e) => setCustom({ ...custom, from: e.target.value }))} className="ml-1 rounded border border-slate-300 px-2 py-1 text-sm text-slate-700" />
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-slate-500">Dari</span>
+                <input type="date" value={custom.from} onChange={reset((e) => setCustom({ ...custom, from: e.target.value }))} className={selectSmClass} />
               </label>
-              <label className="text-xs text-slate-500">
-                Sampai
-                <input type="date" value={custom.to} onChange={reset((e) => setCustom({ ...custom, to: e.target.value }))} className="ml-1 rounded border border-slate-300 px-2 py-1 text-sm text-slate-700" />
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-slate-500">Sampai</span>
+                <input type="date" value={custom.to} onChange={reset((e) => setCustom({ ...custom, to: e.target.value }))} className={selectSmClass} />
               </label>
             </>
           )}
-          <input
-            type="search"
+          <SearchInput
             placeholder={searchPlaceholder}
             value={search}
             onChange={reset((e) => setSearch(e.target.value))}
-            className="rounded border border-slate-300 px-3 py-1.5 text-sm sm:ml-auto"
+            className="w-full sm:ml-auto sm:w-72"
           />
         </div>
         {recap && (
-          <div className="mb-3 flex flex-wrap items-center justify-end gap-2 border-t pt-3">
-            <span className="mr-auto text-xs text-slate-500">Rekap mengikuti filter di atas (satu baris per dokumen + rincian barangnya).</span>
+          <div className="mb-4 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-3 py-2.5">
+            <span className="mr-auto flex items-center gap-2 text-xs text-slate-500">
+              <Icon name="download" className="h-4 w-4 shrink-0 text-slate-400" />
+              Rekap mengikuti filter di atas (satu baris per dokumen + rincian barangnya).
+            </span>
             <ExportButtons url={`${recap.url}${qs ? `?${qs}` : ''}`} filename={`${recap.filename}-${from || 'semua'}-${to || 'semua'}`} onError={setExportError} label=" Rekap" />
           </div>
         )}

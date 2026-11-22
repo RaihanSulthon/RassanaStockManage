@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import DocList from '../../components/DocList'
 import { LinkButton, StatusBadge } from '../../components/ui'
+import { Icon } from '../../components/icons'
 import { useAuth } from '../../context/AuthContext'
 import { formatDate, formatDateTime } from '../../lib/format'
 import { isFieldRole } from '../../lib/roles'
@@ -29,11 +30,11 @@ export default function TransferList() {
       endpoint="/transfers"
       searchPlaceholder="Cari nomor / barang..."
       statuses={[['sent', 'Dalam Pengiriman'], ['discrepancy', 'Ada Selisih'], ['received', 'Selesai']]}
-      actions={isLogistic && <LinkButton to="/transfers/new">+ Kirim Barang</LinkButton>}
+      actions={isLogistic && <LinkButton to="/transfers/new"><Icon name="plus" className="h-4 w-4" strokeWidth={2.25} />Kirim Barang</LinkButton>}
       periodFilter
       recap={{ url: '/transfers/export', filename: 'rekap-pengiriman' }}
       columns={[
-        { label: 'Nomor', render: (r) => <Link to={`/transfers/${r.id}`} className="font-medium text-blue-600 hover:underline">{r.number}</Link> },
+        { label: 'Nomor', render: (r) => <Link to={`/transfers/${r.id}`} className="link font-semibold whitespace-nowrap">{r.number}</Link> },
         { label: 'Tgl kirim', render: (r) => formatDate(r.transfer_date) },
         { label: 'Dari', render: (r) => r.from?.name },
         { label: 'Ke', render: (r) => r.to?.name },
@@ -45,7 +46,7 @@ export default function TransferList() {
           label: '',
           className: 'text-right',
           render: (r) => (
-            <Link to={`/transfers/${r.id}`} className="whitespace-nowrap text-blue-600 hover:underline">
+            <Link to={`/transfers/${r.id}`} className="whitespace-nowrap link">
               {r.can?.receive ? 'Catat Penerimaan' : 'Buka'}
             </Link>
           ),

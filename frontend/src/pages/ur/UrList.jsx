@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import DocList from '../../components/DocList'
 import { LinkButton, StatusBadge } from '../../components/ui'
+import { Icon } from '../../components/icons'
 import { useAuth } from '../../context/AuthContext'
 import { UR_PROGRESS, formatDate, formatDateTime } from '../../lib/format'
 import { isFieldRole } from '../../lib/roles'
@@ -22,9 +23,9 @@ export default function UrList() {
       }
       endpoint="/user-requests"
       statuses={[...(isOp ? [['draft', 'Draft']] : []), ...UR_PROGRESS]}
-      actions={isOp && <LinkButton to="/ur/new">+ Buat UR</LinkButton>}
+      actions={isOp && <LinkButton to="/ur/new"><Icon name="plus" className="h-4 w-4" strokeWidth={2.25} />Buat UR</LinkButton>}
       columns={[
-        { label: 'Nomor', render: (r) => <Link to={`/ur/${r.id}`} className="font-medium text-blue-600 hover:underline">{r.number}</Link> },
+        { label: 'Nomor', render: (r) => <Link to={`/ur/${r.id}`} className="link font-semibold whitespace-nowrap">{r.number}</Link> },
         { label: 'Lapangan', render: (r) => r.field?.name },
         { label: 'Gudang', render: (r) => r.warehouse?.name },
         { label: 'Dibuat oleh', render: (r) => r.creator?.name },
@@ -37,9 +38,9 @@ export default function UrList() {
           render: (r) =>
             !r.purchase_requisition ? '-'
               : isField ? r.purchase_requisition.number
-                : <Link to={`/pr/${r.purchase_requisition.id}`} className="text-blue-600 hover:underline">{r.purchase_requisition.number}</Link>,
+                : <Link to={`/pr/${r.purchase_requisition.id}`} className="link">{r.purchase_requisition.number}</Link>,
         },
-        { label: '', className: 'text-right', render: (r) => <Link to={`/ur/${r.id}`} className="text-blue-600 hover:underline">Buka</Link> },
+        { label: '', className: 'text-right', render: (r) => <Link to={`/ur/${r.id}`} className="link">Buka</Link> },
       ]}
     />
   )

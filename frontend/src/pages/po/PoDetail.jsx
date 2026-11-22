@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import LineItemsEditor, { newLine } from '../../components/LineItemsEditor'
-import { Alert, Button, Card, ExportButtons, Field, Info, PageHeader, StatusBadge, Stepper, Table, Timeline, inputClass } from '../../components/ui'
+import { Alert, Button, Card, ExportButtons, Field, Info, Loading, PageHeader, StatusBadge, Stepper, Table, Timeline, inputClass } from '../../components/ui'
+import { Icon } from '../../components/icons'
 import { useAuth } from '../../context/AuthContext'
 import api from '../../lib/api'
 import { formatDate, formatDateTime, formatMoney, formatQty, todayISO } from '../../lib/format'
@@ -64,10 +65,18 @@ export default function PoDetail() {
   }, [pr, items, setForm])
 
   if (isNew && !prId) {
-    return <Card><Alert kind="info">PO dibuat dari PR. Buka PR yang menunggu, lalu klik “Buat PO dari PR ini”.</Alert><Link to="/pr?status=submitted" className="text-blue-600 hover:underline">Lihat PR yang menunggu</Link></Card>
+    return (
+      <Card>
+        <Alert kind="info">PO dibuat dari PR. Buka PR yang menunggu, lalu klik “Buat PO dari PR ini”.</Alert>
+        <Link to="/pr?status=submitted" className="inline-flex items-center gap-1 link">
+          Lihat PR yang menunggu
+          <Icon name="arrowRight" className="h-4 w-4" strokeWidth={2} />
+        </Link>
+      </Card>
+    )
   }
-  if (d.loading) return <Card>Memuat...</Card>
-  if (!isNew && !doc) return <Card><Alert>{d.message?.text}</Alert><Link to="/po" className="text-blue-600">← Kembali</Link></Card>
+  if (d.loading) return <Card><Loading /></Card>
+  if (!isNew && !doc) return <Card><Alert>{d.message?.text}</Alert><Link to="/po" className="link">← Kembali</Link></Card>
 
   const can = doc?.can || {}
   const prices = isNew || can.view_prices
@@ -97,7 +106,7 @@ export default function PoDetail() {
             render: (r, i) =>
               editable ? (
                 <>
-                  <input type="number" min="0" step="any" value={r.unit_price ?? ''} onChange={(e) => setForm((f) => ({ ...f, rows: f.rows.map((x) => (x.key === r.key ? { ...x, unit_price: e.target.value } : x)) }))} className="w-full rounded border border-slate-300 px-2 py-1.5" />
+                  <input type="number" min="0" step="any" value={r.unit_price ?? ''} onChange={(e) => setForm((f) => ({ ...f, rows: f.rows.map((x) => (x.key === r.key ? { ...x, unit_price: e.target.value } : x)) }))} className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm shadow-xs" placeholder="0" />
                   {d.errors[`items.${i}.unit_price`] && <p className="mt-1 text-xs text-red-600">{d.errors[`items.${i}.unit_price`][0]}</p>}
                   {byId[r.item_id]?.price != null && Number(r.unit_price) !== byId[r.item_id].price && (
                     <p className="mt-1 text-xs text-slate-400">Master: {formatMoney(byId[r.item_id].price)}</p>
@@ -118,7 +127,7 @@ export default function PoDetail() {
             className: 'text-right whitespace-nowrap',
             render: (r) => {
               const rem = docLine(r.item_id)?.remaining ?? 0
-              return rem > 0 ? <span className="text-amber-600">kurang {formatQty(rem)}</span> : rem < 0 ? <span className="text-blue-600">lebih {formatQty(-rem)}</span> : <span className="text-green-600">sesuai</span>
+              return rem > 0 ? <span className="text-amber-600">kurang {formatQty(rem)}</span> : rem < 0 ? <span className="link">lebih {formatQty(-rem)}</span> : <span className="text-emerald-600">sesuai</span>
             },
           },
         ]
@@ -134,17 +143,17 @@ export default function PoDetail() {
           <span className="flex flex-wrap items-center gap-2"><StatusBadge status={doc.status} label={doc.status_label} /> {doc.vendor?.name} → Gudang {doc.warehouse?.name}</span>
         ) : pr && `Berdasarkan ${pr.number} · Gudang ${pr.warehouse?.name}`}
       >
-        {!isNew && can.update && !editing && <Button size="sm" onClick={d.startEdit} disabled={busy}>Edit</Button>}
+        {!isNew && can.update && !editing && <Button size="sm" onClick={d.startEdit} disabled={busy}><Icon name="pencil" className="h-4 w-4" />Edit</Button>}
         {!isNew && can.export && !editing && <ExportButtons url={`/purchase-orders/${id}/export`} filename={doc.number} onError={onError} />}
-        {!isNew && can.delete && !editing && <Button size="sm" variant="danger" onClick={() => d.remove()} disabled={busy}>Hapus</Button>}
+        {!isNew && can.delete && !editing && <Button size="sm" variant="danger" onClick={() => d.remove()} disabled={busy}><Icon name="trash" className="h-4 w-4" />Hapus</Button>}
       </PageHeader>
 
       {!isNew && (
         <Card>
           <Stepper steps={STEPS} current={stepIndex[doc.status]} done={['received', 'closed'].includes(doc.status)} />
-          <dl className="mt-3 grid gap-3 sm:grid-cols-4">
-            <Info label="Dari PR">{doc.purchase_requisition && <Link className="text-blue-600 hover:underline" to={`/pr/${doc.purchase_requisition.id}`}>{doc.purchase_requisition.number}</Link>}</Info>
-            <Info label="UR asal">{doc.user_request ? <Link className="text-blue-600 hover:underline" to={`/ur/${doc.user_request.id}`}>{doc.user_request.number}</Link> : 'Estimasi'}</Info>
+          <dl className="mt-5 grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2 lg:grid-cols-4">
+            <Info label="Dari PR">{doc.purchase_requisition && <Link className="link" to={`/pr/${doc.purchase_requisition.id}`}>{doc.purchase_requisition.number}</Link>}</Info>
+            <Info label="UR asal">{doc.user_request ? <Link className="link" to={`/ur/${doc.user_request.id}`}>{doc.user_request.number}</Link> : 'Estimasi'}</Info>
             <Info label="Dibuat oleh">{doc.creator?.name}</Info>
             <Info label="Disetujui">{doc.approver ? `${doc.approver.name} · ${formatDateTime(doc.approved_at)}` : '-'}</Info>
             <Info label="Dikirim ke vendor">{formatDateTime(doc.sent_at)}</Info>
@@ -160,7 +169,7 @@ export default function PoDetail() {
       <Card>
         <Alert kind={d.message?.kind}>{d.message?.text}</Alert>
         {(isNew || editing || prices) && (
-          <div className="mb-4 grid gap-3 sm:grid-cols-4">
+          <div className="mb-5 grid gap-4 sm:grid-cols-4">
             <Field label="Vendor" error={d.errors.vendor_id?.[0]}>
               <select value={form.vendor_id} disabled={!editable} onChange={(e) => setForm({ ...form, vendor_id: e.target.value })} className={inputClass}>
                 <option value="">— Pilih vendor —</option>
@@ -196,13 +205,16 @@ export default function PoDetail() {
           extraColumns={columns}
         />
         {prices && (
-          <div className="mt-3 text-right text-sm">
-            Total: <span className="text-base font-bold text-slate-800">{formatMoney(editable ? total : doc.total)}</span>
+          <div className="mt-4 flex justify-end">
+            <div className="flex items-baseline gap-4 rounded-xl bg-brand-50 px-5 py-3 ring-1 ring-inset ring-brand-100">
+              <span className="text-sm font-medium text-brand-700">Total</span>
+              <span className="text-xl font-bold tracking-tight text-brand-900 tabular-nums">{formatMoney(editable ? total : doc.total)}</span>
+            </div>
           </div>
         )}
 
         {editable && (
-          <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t pt-4">
+          <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
             {isNew ? <span className="mr-auto text-sm text-slate-500">Simpan sebagai draft dulu. Tombol kirim ke Finance muncul setelah data tersimpan.</span>
               : d.dirty && <span className="mr-auto text-sm text-amber-600">Ada perubahan yang belum disimpan</span>}
             {!isNew && <Button variant="secondary" onClick={d.cancelEdit} disabled={busy}>Batal</Button>}
@@ -211,7 +223,7 @@ export default function PoDetail() {
         )}
 
         {!editable && !isNew && (can.submit || can.approve || can.send || can.receive || can.close) && (
-          <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t pt-4">
+          <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
             {can.submit && (
               <Button disabled={busy} onClick={() => d.action('submit', 'submit', { confirm: 'Kirim Surat PO ke Finance untuk validasi & verifikasi?', ok: 'PO terkirim ke Finance.' })}>
                 {doc.status === 'revision' ? 'Kirim Ulang ke Finance' : 'Kirim ke Finance untuk Approval'}
@@ -233,14 +245,17 @@ export default function PoDetail() {
       {!isNew && doc.receipts?.length > 0 && (
         <Card>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold text-slate-800">Riwayat Penerimaan ({doc.receipts.length}x)</h2>
+            <h2 className="text-base font-semibold text-slate-900">Riwayat Penerimaan ({doc.receipts.length}x)</h2>
             <div className="flex gap-2">{can.export_receipts && <ExportButtons url={`/purchase-orders/${id}/receipts/export`} filename={`penerimaan-${doc.number}`} onError={onError} />}</div>
           </div>
           <div className="space-y-4">
             {doc.receipts.map((r) => (
-              <div key={r.id} className="rounded border p-3">
-                <div className="mb-2 flex flex-wrap gap-x-4 text-sm text-slate-600">
-                  <span className="font-semibold text-slate-800">{r.number}</span>
+              <div key={r.id} className="rounded-xl border border-slate-200 p-4">
+                <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+                    <Icon name="receipt" className="h-4 w-4 text-brand-600" />
+                    {r.number}
+                  </span>
                   <span>Surat jalan: <b>{r.delivery_note_number}</b></span>
                   <span>Tanggal: {formatDate(r.received_date)}</span>
                   <span>Diterima: {r.receiver?.name}</span>
@@ -251,7 +266,7 @@ export default function PoDetail() {
                     { label: 'Barang', render: (l) => l.name },
                     { label: 'Satuan', render: (l) => l.unit },
                     { label: 'Stok gudang sebelum', className: 'text-right text-slate-500', render: (l) => formatQty(l.stock_before) },
-                    { label: 'Jumlah diterima', className: 'text-right text-green-700', render: (l) => `+${formatQty(l.quantity_received)}` },
+                    { label: 'Jumlah diterima', className: 'text-right text-emerald-700', render: (l) => `+${formatQty(l.quantity_received)}` },
                     { label: 'Stok gudang sesudah', className: 'text-right font-semibold', render: (l) => formatQty(l.stock_after) },
                     { label: 'Catatan', render: (l) => l.note || '-' },
                   ]}
