@@ -25,7 +25,7 @@ export default function UsageList() {
     <div>
       <PageHeader
         title="Pemakaian Harian"
-        subtitle={canCreate ? 'Riwayat barang & bahan yang terpakai di lapangan. Klik "Catat Pemakaian Harian" untuk menambah pemakaian baru. Pemakaian bisa dibatalkan lewat "Lihat Detail" maksimal 24 jam setelah dicatat.' : 'Riwayat pemakaian di lapangan.'}
+        subtitle={canCreate ? 'Riwayat barang & bahan yang terpakai di lapangan. Klik "Catat Pemakaian Harian" untuk menambah pemakaian baru.' : 'Riwayat pemakaian di lapangan.'}
       >
         {addButton}
       </PageHeader>

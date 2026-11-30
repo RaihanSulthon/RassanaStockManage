@@ -7,8 +7,6 @@ use App\Enums\MovementType;
 use App\Http\Controllers\Concerns\PresentsDocuments;
 use App\Models\Location;
 use App\Models\Usage;
-use App\Models\User;
-use App\Policies\UsagePolicy;
 use App\Support\LineItems;
 use App\Support\StockService;
 use Illuminate\Http\JsonResponse;
@@ -38,14 +36,14 @@ class UsageController extends Controller
             ->orderByDesc('usage_date')->orderByDesc('id')
             ->paginate(15);
 
-        return response()->json($this->paginated($usages, fn ($u) => $this->present($u, $actor)));
+        return response()->json($this->paginated($usages, fn ($u) => $this->present($u)));
     }
 
-    public function show(Request $request, Usage $usage): JsonResponse
+    public function show(Usage $usage): JsonResponse
     {
         Gate::authorize('view', $usage);
 
-        return response()->json(['data' => $this->present($usage->load(['location', 'creator', 'canceller', 'items.item', 'logs.user']), $request->user(), true)]);
+        return response()->json(['data' => $this->present($usage->load(['location', 'creator', 'canceller', 'items.item', 'logs.user']), true)]);
     }
 
     public function store(Request $request): JsonResponse
@@ -86,29 +84,14 @@ class UsageController extends Controller
             return $usage;
         });
 
-        return response()->json(['data' => $this->present($usage->load(['location', 'creator', 'items.item']), $actor)], 201);
+        return response()->json(['data' => $this->present($usage->load(['location', 'creator', 'items.item']))], 201);
     }
 
-    /** Batalkan salah input (hari yang sama). Saldo dikembalikan lewat mutasi pembalik. */
-    public function cancel(Request $request, Usage $usage): JsonResponse
-    {
-        $actor = $request->user();
-
-        DB::transaction(function () use ($usage, $actor) {
-            $u = Usage::lockForUpdate()->findOrFail($usage->id);
-            Gate::authorize('cancel', $u);
-            foreach ($u->items as $line) {
-                StockService::move($u->location_id, $line->item_id, $line->quantity, MovementType::UsageCancel,
-                    $u->usage_date, $u, $actor, 'Pembatalan '.$u->number);
-            }
-            $u->update(['cancelled_at' => now(), 'cancelled_by' => $actor->id]);
-            $u->addLog($actor, 'cancelled');
-        });
-
-        return response()->json(['data' => $this->present($usage->refresh()->load(['location', 'creator', 'canceller', 'items.item']), $actor)]);
-    }
-
-    private function present(Usage $u, User $actor, bool $full = false): array
+    /**
+     * Pemakaian tidak bisa dibatalkan. cancelled_at/canceller tetap dikirim agar pemakaian
+     * yang dibatalkan sebelum fitur ini dihapus tetap tampil dengan status yang benar.
+     */
+    private function present(Usage $u, bool $full = false): array
     {
         return [
             'id' => $u->id,
@@ -120,10 +103,8 @@ class UsageController extends Controller
             'cancelled_at' => $u->cancelled_at,
             'canceller' => $u->relationLoaded('canceller') ? $this->userRef($u->canceller) : null,
             'created_at' => $u->created_at,
-            'cancel_until' => UsagePolicy::cancelDeadline($u),
             'items' => $u->items->map(fn ($l) => $this->line($l, ['quantity' => $l->quantity]))->values(),
             ...($full ? ['logs' => $this->logs($u)] : []),
-            'can' => ['cancel' => $actor->can('cancel', $u)],
         ];
     }
 }

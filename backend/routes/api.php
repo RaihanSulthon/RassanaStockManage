@@ -65,7 +65,6 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // ---------- Pemakaian harian (lapangan) ----------
     Route::apiResource('usages', UsageController::class)->only(['index', 'store', 'show']);
-    Route::post('/usages/{usage}/cancel', [UsageController::class, 'cancel']);
 
     // ---------- UR ----------
     Route::apiResource('user-requests', UserRequestController::class);
