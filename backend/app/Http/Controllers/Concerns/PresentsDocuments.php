@@ -25,7 +25,7 @@ trait PresentsDocuments
         return [
             'id' => $line->id,
             'item_id' => $line->item_id,
-            'name' => $line->item?->name,
+            'name' => $line->item?->label,
             'unit' => $line->item?->unit,
             'category' => $line->item?->category?->value,
             'note' => $line->note,

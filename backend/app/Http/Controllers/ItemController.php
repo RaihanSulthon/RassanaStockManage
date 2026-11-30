@@ -3,11 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ItemCategory;
+use App\Enums\ItemOrigin;
 use App\Enums\LocationType;
+use App\Enums\MovementType;
 use App\Enums\Role;
 use App\Models\Item;
 use App\Models\Location;
 use App\Models\User;
+use App\Support\StockService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -37,9 +40,9 @@ class ItemController extends Controller
         $items = Item::query()
             ->where('warehouse_id', $location->warehouseId())
             ->when($request->query('category'), fn ($q, $v) => $q->where('category', $v))
-            ->when($search !== '', fn ($q) => $q->where('name', 'ilike', "%{$search}%"))
+            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', 'ilike', "%{$search}%")->orWhere('brand', 'ilike', "%{$search}%")))
             ->when(! $request->boolean('all'), fn ($q) => $q->where('is_active', true))
-            ->orderBy('category')->orderBy('name')
+            ->orderBy('category')->orderBy('name')->orderBy('brand')
             ->get();
 
         return response()->json(['data' => $items->map(fn ($i) => $this->present($i, $request->user()))]);
@@ -51,12 +54,26 @@ class ItemController extends Controller
             'warehouse_id' => ['required', 'integer', Rule::exists('locations', 'id')->where('type', LocationType::Warehouse->value)],
         ], ['warehouse_id.required' => 'Pilih gudang.', 'warehouse_id.exists' => 'Gudang tidak ditemukan.']);
 
-        $this->authorizeWarehouse($request->user(), (int) $request->input('warehouse_id'));
+        $warehouseId = (int) $request->input('warehouse_id');
+        $this->authorizeWarehouse($request->user(), $warehouseId);
 
-        $item = Item::create([
-            ...$this->validated($request, (int) $request->input('warehouse_id')),
-            'warehouse_id' => (int) $request->input('warehouse_id'),
-        ]);
+        $data = $this->validated($request, $warehouseId);
+        $initial = $request->validate(
+            ['initial_stock' => ['nullable', 'numeric', 'min:0', 'max:99999999']],
+            ['initial_stock.min' => 'Stok awal tidak boleh negatif.'],
+        )['initial_stock'] ?? null;
+
+        // Stok awal dicatat sebagai mutasi "Saldo awal", sama seperti lewat Ubah Stok,
+        // supaya saldo dan buku mutasi tetap konsisten.
+        $item = DB::transaction(function () use ($data, $warehouseId, $initial, $request) {
+            $item = Item::create([...$data, 'warehouse_id' => $warehouseId]);
+            if ($initial > 0) {
+                StockService::move($warehouseId, $item->id, (float) $initial, MovementType::Adjustment,
+                    now()->toDateString(), null, $request->user(), 'Saldo awal', 'initial_stock');
+            }
+
+            return $item;
+        });
 
         return response()->json(['data' => $this->present($item, $request->user())], 201);
     }
@@ -90,7 +107,9 @@ class ItemController extends Controller
     private function validated(Request $request, int $warehouseId, ?Item $item = null): array
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:150', Rule::unique('items')->where('warehouse_id', $warehouseId)->ignore($item?->id)],
+            'name' => ['required', 'string', 'max:150'],
+            'brand' => ['required', 'string', 'max:100'],
+            'origin' => ['required', Rule::enum(ItemOrigin::class)],
             'category' => ['required', Rule::enum(ItemCategory::class)],
             'unit' => ['required', 'string', 'max:30'],
             'min_stock' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
@@ -99,13 +118,41 @@ class ItemController extends Controller
             'note' => ['nullable', 'string', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
         ], [
-            'name.unique' => 'Nama barang sudah ada di gudang ini.',
+            'origin.required' => 'Pilih asal barang.',
+            'brand.required' => 'Isi nama brand. Untuk bahan tanpa merek, tulis "Tanpa merek".',
         ]);
         if (isset($data['min_stock'], $data['max_stock']) && $data['max_stock'] < $data['min_stock']) {
             throw ValidationException::withMessages(['max_stock' => ['Stok maksimal harus lebih besar atau sama dengan stok minimal.']]);
         }
-        $data['name'] = trim($data['name']);
-        $data['unit'] = trim($data['unit']);
+        $clean = fn ($v) => preg_replace('/\s+/u', ' ', trim((string) $v));
+        foreach (['name', 'brand', 'unit'] as $k) {
+            $data[$k] = $clean($data[$k]);
+        }
+
+        // Nama = kunci "jenis" untuk total per jenis di laporan, jadi dibandingkan tanpa membedakan
+        // huruf besar/kecil dan ejaannya mengikuti barang yang sudah ada ("beras" → "Beras").
+        $others = fn () => Item::where('warehouse_id', $warehouseId)->when($item, fn ($q) => $q->whereKeyNot($item->id));
+        $same = fn ($q, string $col, string $v) => $q->whereRaw("lower({$col}) = ?", [mb_strtolower($v)]);
+
+        $sibling = $same($others(), 'name', $data['name'])->orderBy('id')->first();
+        if ($sibling) {
+            $data['name'] = $sibling->name;
+            $label = "{$sibling->name} di gudang ini";
+            // Satuan & jenis harus sama untuk satu jenis barang supaya stok semua brand bisa dijumlahkan.
+            if (mb_strtolower($sibling->unit) !== mb_strtolower($data['unit'])) {
+                throw ValidationException::withMessages(['unit' => ["{$label} memakai satuan {$sibling->unit}. Gunakan satuan yang sama agar total semua brand bisa dijumlahkan."]]);
+            }
+            if ($sibling->category->value !== $data['category']) {
+                throw ValidationException::withMessages(['category' => ["{$label} tercatat sebagai {$sibling->category->label()}. Gunakan jenis yang sama."]]);
+            }
+            $data['unit'] = $sibling->unit;
+        }
+        $data['brand'] = $same($others(), 'brand', $data['brand'])->orderBy('id')->value('brand') ?? $data['brand'];
+
+        // Unik per gudang: nama + brand (lihat index items_warehouse_name_brand_unique).
+        if ($same($same($others(), 'name', $data['name']), 'brand', $data['brand'])->exists()) {
+            throw ValidationException::withMessages(['brand' => ["{$data['name']} dengan brand {$data['brand']} sudah ada di gudang ini."]]);
+        }
 
         // Harga hanya diatur Purchasing/Finance/Admin; Logistic tidak bisa mengubahnya.
         if (! $request->user()->role->isPrivileged()) {
@@ -141,6 +188,10 @@ class ItemController extends Controller
             'id' => $i->id,
             'warehouse_id' => $i->warehouse_id,
             'name' => $i->name,
+            'brand' => $i->brand,
+            'label' => $i->label,
+            'origin' => $i->origin?->value,
+            'origin_label' => $i->origin?->label(),
             'category' => $i->category->value,
             'category_label' => $i->category->label(),
             'unit' => $i->unit,

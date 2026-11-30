@@ -15,6 +15,9 @@ const TABS = {
   finance: { label: 'Keuangan', Section: FinanceSection },
 }
 
+// Tab yang grafiknya per barang, sehingga bisa dilihat per brand atau per jenis.
+const GROUP_TABS = ['field', 'warehouse', 'purchasing']
+
 // Tab per role (hak akses tetap dicek di backend).
 const ROLE_TABS = {
   user: ['field'],
@@ -31,14 +34,22 @@ export default function GrafikPage() {
   const [sp, setSp] = useSearchParams()
   const tab = tabs.includes(sp.get('tab')) ? sp.get('tab') : tabs[0]
   const [range, setRange] = useState('30d')
+  const [group, setGroup] = useState('brand') // brand | jenis — berlaku untuk semua tab yang grafiknya per barang
   const [filters, setFilters] = useState({}) // per tab: { field_id, warehouse_id, item_id }
+  const hasGroup = GROUP_TABS.includes(tab)
 
-  const params = { range, ...(filters[tab] || {}) }
+  const params = { range, ...(hasGroup ? { group } : {}), ...(filters[tab] || {}) }
   const { data, loading, error } = useApi(`/grafik/${tab}`, params)
   const setFilter = (patch) => setFilters((f) => ({ ...f, [tab]: { ...(f[tab] || {}), ...patch } }))
+  // Pilihan barang per brand (id) tidak berlaku di tampilan per jenis (kunci jenis), jadi dikosongkan.
+  const changeGroup = (g) => {
+    setGroup(g)
+    setFilters((f) => Object.fromEntries(Object.entries(f).map(([t, v]) => [t, { ...v, item_id: undefined }])))
+  }
   const { Section } = TABS[tab]
   // Data lama tetap tampil (redup) saat memuat ulang, tanpa lompatan tata letak.
-  const ready = data && data.period?.range === range
+  // Section membaca data.group (bukan state), jadi data lama tetap dirender sesuai bentuknya.
+  const ready = data && data.period?.range === range && (!hasGroup || data.group === group)
 
   return (
     <div className="space-y-4">
@@ -50,6 +61,13 @@ export default function GrafikPage() {
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200/80 bg-white p-3 shadow-sm shadow-slate-900/[0.03]">
         <Segmented options={RANGES.map(([v, l, hint]) => [v, l, `Dikelompokkan ${hint}`])} value={range} onChange={setRange} />
         <span className="rounded-md bg-slate-50 px-2 py-1 text-xs font-medium text-slate-500">{RANGES.find((r) => r[0] === range)?.[2]}</span>
+        {hasGroup && (
+          <Segmented
+            options={[['brand', 'Per brand', 'Tiap brand ditampilkan terpisah'], ['jenis', 'Per jenis', 'Semua brand dengan nama barang yang sama dijumlahkan']]}
+            value={group}
+            onChange={changeGroup}
+          />
+        )}
         {data && <SectionFilters tab={tab} data={data} filters={filters[tab] || {}} setFilter={setFilter} />}
         {loading && (
           <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-slate-400">
@@ -98,7 +116,7 @@ function SectionFilters({ tab, data, filters, setFilter }) {
           )}
           {data.items?.length > 0 && (
             <label className="flex items-center gap-1.5 text-sm text-slate-600">
-              Barang (arus &amp; distribusi)
+              {data.group === 'jenis' ? 'Jenis' : 'Barang'} (arus &amp; distribusi)
               <select className={selectClass} value={data.item?.id || ''} onChange={(e) => setFilter({ item_id: e.target.value })}>
                 {data.items.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.unit})</option>)}
               </select>
@@ -115,7 +133,7 @@ function SectionFilters({ tab, data, filters, setFilter }) {
       )}
       {tab === 'purchasing' && data.items?.length > 0 && (
         <label className="flex items-center gap-1.5 text-sm text-slate-600">
-          Barang (riwayat harga)
+          {data.group === 'jenis' ? 'Jenis' : 'Barang'} (riwayat harga)
           <select className={selectClass} value={data.item_id || ''} onChange={(e) => setFilter({ item_id: e.target.value })}>
             {data.items.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.unit}) · {i.warehouse}</option>)}
           </select>

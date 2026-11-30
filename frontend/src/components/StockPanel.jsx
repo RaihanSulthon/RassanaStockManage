@@ -25,17 +25,19 @@ export default function StockPanel({ location, canAdjust = false }) {
   const [range, setRange] = useState({ from: todayISO(), to: todayISO() })
   const [category, setCategory] = useState('')
   const [tab, setTab] = useState('saldo')
+  const [group, setGroup] = useState('brand') // brand | jenis
   const [page, setPage] = useState(1)
   const [adjusting, setAdjusting] = useState(false)
   const [message, setMessage] = useState(null)
 
   const loc = location?.id || ''
   const params = { location_id: loc, period, date, ...(period === 'custom' ? range : {}) }
-  const report = useApi(loc ? '/stock/report' : null, params)
+  const report = useApi(loc ? '/stock/report' : null, { ...params, group })
   const movements = useApi(loc && tab === 'mutasi' ? '/stock/movements' : null, { ...params, page })
-  const rows = (report.data?.data || []).filter((r) => !category || r.category === category)
+  // Saat ganti tampilan, data lama (bentuk baris berbeda) jangan dirender sampai data baru datang.
+  const rows = report.data?.group === group ? report.data.data.filter((r) => !category || r.category === category) : []
   const isWarehouse = location?.type === 'warehouse'
-  const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString()
+  const qs = new URLSearchParams(Object.entries({ ...params, group }).filter(([, v]) => v)).toString()
 
   return (
     <div className="space-y-4">
@@ -94,7 +96,54 @@ export default function StockPanel({ location, canAdjust = false }) {
         <Alert>{report.error}</Alert>
         <Tabs className="mb-4" tabs={[['saldo', 'Saldo per barang'], ['mutasi', 'Mutasi (riwayat keluar-masuk)']]} value={tab} onChange={setTab} />
 
-        {tab === 'saldo' ? (
+        {tab === 'saldo' && (
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <Segmented options={[['brand', 'Per brand'], ['jenis', 'Per jenis']]} value={group} onChange={setGroup} />
+            <span className="text-xs text-slate-500">
+              {group === 'jenis' ? 'Semua brand dengan nama barang yang sama dijumlahkan.' : 'Tiap brand ditampilkan terpisah, dengan min/max masing-masing.'}
+            </span>
+          </div>
+        )}
+
+        {tab === 'saldo' && group === 'jenis' ? (
+          <Table
+            loading={report.loading}
+            rowKey={(r) => r.key}
+            rows={rows}
+            empty="Belum ada barang atau stok di lokasi ini pada periode tersebut."
+            columns={[
+              {
+                label: 'Barang',
+                render: (r) => (
+                  <>
+                    <span className="font-medium text-slate-800">{r.name}</span>
+                    <span className="block text-xs text-slate-500">{r.brand_count} brand{r.brands.length ? `: ${r.brands.join(', ')}` : ''}</span>
+                  </>
+                ),
+              },
+              { label: 'Jenis', render: (r) => (r.category === 'bahan' ? 'Bahan' : 'Barang') },
+              { label: 'Satuan', render: (r) => r.unit },
+              { label: 'Saldo awal', className: 'text-right', render: (r) => formatQty(r.opening) },
+              { label: 'Masuk', className: 'text-right text-emerald-700', render: (r) => (r.in ? `+${formatQty(r.in)}` : '-') },
+              { label: 'Keluar', className: 'text-right text-red-600', render: (r) => (r.out ? `-${formatQty(r.out)}` : '-') },
+              { label: 'Saldo akhir', className: 'text-right font-semibold text-slate-900', render: (r) => formatQty(r.closing) },
+              ...(isWarehouse
+                ? [{
+                    label: 'Status brand',
+                    render: (r) =>
+                      r.below_min || r.above_max ? (
+                        <div className="flex flex-wrap gap-1">
+                          {r.below_min > 0 && <Badge tone="red">{r.below_min} di bawah min</Badge>}
+                          {r.above_max > 0 && <Badge tone="amber">{r.above_max} di atas max</Badge>}
+                        </div>
+                      ) : (
+                        <Badge tone="green">Semua aman</Badge>
+                      ),
+                  }]
+                : []),
+            ]}
+          />
+        ) : tab === 'saldo' ? (
           <Table
             loading={report.loading}
             rowKey={(r) => r.item_id}

@@ -123,7 +123,7 @@ class GoodsReceiptController extends Controller
 
     private function lineRow($l, int $i): array
     {
-        return [$i + 1, $l->item->name, $l->item->unit, $l->stock_before, $l->quantity_received, $l->stock_after, $l->note];
+        return [$i + 1, $l->item->label, $l->item->unit, $l->stock_before, $l->quantity_received, $l->stock_after, $l->note];
     }
 
     private function periodLabel(array $f): string

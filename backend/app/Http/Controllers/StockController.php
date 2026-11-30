@@ -36,13 +36,16 @@ class StockController extends Controller
     public function report(Request $request): JsonResponse
     {
         [$location, $from, $to, $period] = $this->reportParams($request);
+        $group = $this->groupParam($request);
+        $rows = StockService::report($location, $from, $to);
 
         return response()->json([
             'location' => $this->locationRef($location) + ['parent' => $location->parent?->only(['id', 'name'])],
             'period' => $period,
+            'group' => $group,
             'from' => $from,
             'to' => $to,
-            'data' => StockService::report($location, $from, $to),
+            'data' => $group === 'jenis' ? StockService::groupByJenis($rows) : $rows,
         ]);
     }
 
@@ -52,7 +55,7 @@ class StockController extends Controller
         $request->validate(['item_id' => ['nullable', 'integer']]);
 
         $movements = StockMovement::query()
-            ->with(['item:id,name,unit', 'user:id,name'])
+            ->with(['item:id,name,brand,unit', 'user:id,name'])
             ->where('location_id', $location->id)
             ->whereBetween('movement_date', [$from, $to])
             ->when($request->query('item_id'), fn ($q, $v) => $q->where('item_id', $v))
@@ -64,7 +67,7 @@ class StockController extends Controller
             'date' => $m->movement_date->toDateString(),
             'type' => $m->type->value,
             'type_label' => $m->type->label(),
-            'item' => $m->item?->only(['id', 'name', 'unit']),
+            'item' => $m->item ? ['id' => $m->item->id, 'name' => $m->item->label, 'unit' => $m->item->unit] : null,
             'quantity' => $m->quantity,
             'balance_after' => $m->balance_after,
             'reference_type' => $m->reference_type,
@@ -76,6 +79,23 @@ class StockController extends Controller
         ]));
     }
 
+    /** Tampilan laporan: per brand (tiap barang) atau per jenis (semua brand bernama sama dijumlahkan). */
+    private function groupParam(Request $request): string
+    {
+        return $request->validate(['group' => ['nullable', Rule::in(['brand', 'jenis'])]])['group'] ?? 'brand';
+    }
+
+    /** Ringkasan status min/max per brand untuk baris per jenis, mis. "1 dari 3 brand di bawah minimal". */
+    private static function brandStatus(array $r): string
+    {
+        $parts = array_filter([
+            $r['below_min'] ? "{$r['below_min']} dari {$r['brand_count']} brand di bawah minimal" : null,
+            $r['above_max'] ? "{$r['above_max']} dari {$r['brand_count']} brand di atas maksimal" : null,
+        ]);
+
+        return $parts ? implode('; ', $parts) : 'Semua brand aman';
+    }
+
     public function export(Request $request, string $format)
     {
         $this->exportFormat($format);
@@ -83,8 +103,28 @@ class StockController extends Controller
         $rows = StockService::report($location, $from, $to);
         $isWarehouse = $location->type === LocationType::Warehouse;
         $statusLabel = ['below_min' => 'Di bawah minimal', 'above_max' => 'Di atas maksimal', 'ok' => 'Aman'];
+        $byJenis = $this->groupParam($request) === 'jenis';
 
-        $columns = [
+        if ($byJenis) {
+            $columns = [
+                ['label' => 'No', 'type' => 'int'], ['label' => 'Nama'], ['label' => 'Brand'], ['label' => 'Jenis'], ['label' => 'Satuan'],
+                ['label' => 'Saldo Awal', 'type' => 'qty'], ['label' => 'Masuk', 'type' => 'qty'],
+                ['label' => 'Keluar', 'type' => 'qty'], ['label' => 'Saldo Akhir', 'type' => 'qty'],
+            ];
+            if ($isWarehouse) {
+                $columns[] = ['label' => 'Status brand'];
+            }
+            $data = StockService::groupByJenis($rows)->map(function ($r, $i) use ($isWarehouse) {
+                $row = [$i + 1, $r['name'], implode(', ', $r['brands']), ucfirst($r['category']), $r['unit'], $r['opening'], $r['in'], $r['out'], $r['closing']];
+                if ($isWarehouse) {
+                    $row[] = self::brandStatus($r);
+                }
+
+                return $row;
+            })->all();
+        }
+
+        $columns ??= [
             ['label' => 'No', 'type' => 'int'], ['label' => 'Nama'], ['label' => 'Jenis'], ['label' => 'Satuan'],
             ['label' => 'Saldo Awal', 'type' => 'qty'], ['label' => 'Masuk', 'type' => 'qty'],
             ['label' => 'Keluar', 'type' => 'qty'], ['label' => 'Saldo Akhir', 'type' => 'qty'],
@@ -93,7 +133,7 @@ class StockController extends Controller
             array_push($columns, ['label' => 'Min', 'type' => 'qty'], ['label' => 'Max', 'type' => 'qty'], ['label' => 'Status']);
         }
 
-        $data = $rows->values()->map(function ($r, $i) use ($isWarehouse, $statusLabel) {
+        $data ??= $rows->values()->map(function ($r, $i) use ($isWarehouse, $statusLabel) {
             $row = [$i + 1, $r['name'], ucfirst($r['category']), $r['unit'], $r['opening'], $r['in'], $r['out'], $r['closing']];
             if ($isWarehouse) {
                 array_push($row, $r['min_stock'], $r['max_stock'], $statusLabel[$r['status']] ?? '');
@@ -105,11 +145,12 @@ class StockController extends Controller
         $periodLabel = ['harian' => 'Harian', 'mingguan' => 'Mingguan', 'bulanan' => 'Bulanan', 'custom' => 'Rentang tanggal'][$period];
 
         return (new DocumentExport(
-            'Laporan Saldo Stok '.$location->type->label(),
+            'Laporan Saldo Stok '.$location->type->label().($byJenis ? ' per Jenis' : ''),
             "saldo-stok-{$location->id}-{$from}-{$to}",
         ))
             ->meta('Lokasi', $location->name.($location->parent ? ' (Gudang '.$location->parent->name.')' : ''))
             ->meta('Periode', $periodLabel)
+            ->meta('Tampilan', $byJenis ? 'Per jenis (semua brand dijumlahkan)' : 'Per brand')
             ->meta('Tanggal', $from === $to ? \App\Support\Fmt::date($from) : \App\Support\Fmt::date($from).' s/d '.\App\Support\Fmt::date($to))
             ->table(null, $columns, $data)
             ->download($format, $request->user());

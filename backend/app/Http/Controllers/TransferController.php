@@ -141,7 +141,7 @@ class TransferController extends Controller
                 if ($qty > $line->quantity_sent + 0.0005) {
                     $i = $given->keys()->search($line->id);
                     throw ValidationException::withMessages(["items.{$i}.quantity_received" => [
-                        "{$line->item->name}: jumlah diterima tidak boleh melebihi yang dikirim (".Fmt::qty($line->quantity_sent).' '.$line->item->unit.').',
+                        "{$line->item->label}: jumlah diterima tidak boleh melebihi yang dikirim (".Fmt::qty($line->quantity_sent).' '.$line->item->unit.').',
                     ]]);
                 }
                 $short = round($line->quantity_sent - $qty, 3);
@@ -149,7 +149,7 @@ class TransferController extends Controller
                 StockService::move($t->to_location_id, $line->item_id, $qty, MovementType::TransferIn,
                     now()->toDateString(), $t, $actor, "Terima dari {$t->from->name}");
                 if ($short > 0.0005) {
-                    $shortages[] = "{$line->item->name}: dikirim ".Fmt::qty($line->quantity_sent).', diterima '.Fmt::qty($qty).', selisih '.Fmt::qty($short)." {$line->item->unit}";
+                    $shortages[] = "{$line->item->label}: dikirim ".Fmt::qty($line->quantity_sent).', diterima '.Fmt::qty($qty).', selisih '.Fmt::qty($short)." {$line->item->unit}";
                 }
             }
 
@@ -197,7 +197,7 @@ class TransferController extends Controller
                         now()->toDateString(), $t, $actor, "Selisih kiriman ke {$t->to->name} kembali ke gudang");
                 }
                 if ($row['resolution'] === 'in_transit') {
-                    $inTransit[] = "{$line->item->name} ".Fmt::qty($qty)." {$line->item->unit}";
+                    $inTransit[] = "{$line->item->label} ".Fmt::qty($qty)." {$line->item->unit}";
                 }
                 $line->update([
                     'shortage_status' => $row['resolution'],
@@ -205,7 +205,7 @@ class TransferController extends Controller
                     'shortage_resolved_by' => $actor->id,
                     'shortage_resolved_at' => now(),
                 ]);
-                $summary[] = "{$line->item->name} ".Fmt::qty($qty)." {$line->item->unit}: ".self::RESOLUTIONS[$row['resolution']];
+                $summary[] = "{$line->item->label} ".Fmt::qty($qty)." {$line->item->unit}: ".self::RESOLUTIONS[$row['resolution']];
             }
 
             $this->refreshStatus($t);
@@ -256,7 +256,7 @@ class TransferController extends Controller
                 ]);
                 StockService::move($t->to_location_id, $line->item_id, $qty, MovementType::TransferIn,
                     now()->toDateString(), $t, $actor, "Terima susulan dari {$t->from->name}");
-                $summary[] = "{$line->item->name} +".Fmt::qty($qty)." {$line->item->unit}";
+                $summary[] = "{$line->item->label} +".Fmt::qty($qty)." {$line->item->unit}";
             }
 
             $this->refreshStatus($t);
@@ -393,7 +393,7 @@ class TransferController extends Controller
         $follow = $l->shortage_status ? self::SHORTAGE_LABELS[$l->shortage_status].($l->shortage_note ? " ({$l->shortage_note})" : '') : null;
 
         return [
-            $i + 1, $l->item->name, $l->item->unit,
+            $i + 1, $l->item->label, $l->item->unit,
             ...($showStock ? [$l->stock_before] : []),
             $l->quantity_sent,
             ...($showStock ? [$l->stock_after] : []),

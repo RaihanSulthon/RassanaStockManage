@@ -160,7 +160,7 @@ class UserRequestController extends Controller
                 ['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Jenis'],
                 ['label' => 'Satuan'], ['label' => 'Jumlah', 'type' => 'qty'], ['label' => 'Catatan'],
             ], $ur->items->values()->map(fn ($l, $i) => [
-                $i + 1, $l->item->name, $l->item->category->label(), $l->item->unit, $l->quantity, $l->note,
+                $i + 1, $l->item->label, $l->item->category->label(), $l->item->unit, $l->quantity, $l->note,
             ])->all())
             ->download($format, $request->user());
     }

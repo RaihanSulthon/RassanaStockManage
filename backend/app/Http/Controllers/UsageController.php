@@ -30,7 +30,7 @@ class UsageController extends Controller
         $ids = $actor->visibleLocationIds();
 
         $usages = Usage::query()
-            ->with(['location:id,name,type', 'creator:id,name', 'items.item:id,name,unit,category'])
+            ->with(['location:id,name,type', 'creator:id,name', 'items.item:id,name,brand,unit,category'])
             ->when($ids !== null, fn ($q) => $q->whereIn('location_id', $ids))
             ->when($request->query('location_id'), fn ($q, $v) => $q->where('location_id', $v))
             ->when($f['date_from'] ?? null, fn ($q, $v) => $q->whereDate('usage_date', '>=', $v))
