@@ -379,7 +379,7 @@ class TransferController extends Controller
     private function lineColumns(bool $showStock): array
     {
         return [
-            ['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Satuan'],
+            ['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Penyimpanan'], ['label' => 'Satuan'],
             ...($showStock ? [['label' => 'Stok Gudang Sebelum', 'type' => 'qty']] : []),
             ['label' => 'Dikirim', 'type' => 'qty'],
             ...($showStock ? [['label' => 'Stok Gudang Sesudah', 'type' => 'qty']] : []),
@@ -393,7 +393,7 @@ class TransferController extends Controller
         $follow = $l->shortage_status ? self::SHORTAGE_LABELS[$l->shortage_status].($l->shortage_note ? " ({$l->shortage_note})" : '') : null;
 
         return [
-            $i + 1, $l->item->label, $l->item->unit,
+            $i + 1, $l->item->label, $l->item->storageText(), $l->item->unit,
             ...($showStock ? [$l->stock_before] : []),
             $l->quantity_sent,
             ...($showStock ? [$l->stock_after] : []),

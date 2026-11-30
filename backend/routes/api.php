@@ -64,6 +64,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/stock/adjustments', [StockController::class, 'adjust']);
 
     // ---------- Pemakaian harian (lapangan) ----------
+    // Didaftarkan sebelum apiResource supaya "export" tidak dianggap {usage}.
+    Route::get('/usages/export/{format}', [UsageController::class, 'export']);
     Route::apiResource('usages', UsageController::class)->only(['index', 'store', 'show']);
 
     // ---------- UR ----------

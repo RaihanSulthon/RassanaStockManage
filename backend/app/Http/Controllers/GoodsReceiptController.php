@@ -115,7 +115,7 @@ class GoodsReceiptController extends Controller
     private function lineColumns(): array
     {
         return [
-            ['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Satuan'],
+            ['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Penyimpanan'], ['label' => 'Satuan'],
             ['label' => 'Stok Gudang Sebelum', 'type' => 'qty'], ['label' => 'Diterima', 'type' => 'qty'],
             ['label' => 'Stok Gudang Sesudah', 'type' => 'qty'], ['label' => 'Catatan'],
         ];
@@ -123,7 +123,7 @@ class GoodsReceiptController extends Controller
 
     private function lineRow($l, int $i): array
     {
-        return [$i + 1, $l->item->label, $l->item->unit, $l->stock_before, $l->quantity_received, $l->stock_after, $l->note];
+        return [$i + 1, $l->item->label, $l->item->storageText(), $l->item->unit, $l->stock_before, $l->quantity_received, $l->stock_after, $l->note];
     }
 
     private function periodLabel(array $f): string

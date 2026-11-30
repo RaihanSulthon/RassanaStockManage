@@ -144,6 +144,7 @@ class StockService
                 'item_name' => $item->name,
                 'brand' => $item->brand,
                 'category' => $item->category->value,
+                ...$item->bahanAttributes(),
                 'unit' => $item->unit,
                 'opening' => $opening,
                 'in' => $in,
@@ -166,11 +167,15 @@ class StockService
         return $rows->groupBy(fn ($r) => mb_strtolower($r['item_name']).'|'.mb_strtolower($r['unit']))
             ->map(function (Collection $g) {
                 $sum = fn ($k) => round($g->sum($k), 3);
+                // Brand dalam satu jenis bisa disimpan/diperuntukkan berbeda; tampilkan semuanya.
+                $labels = fn ($k) => $g->pluck($k)->filter()->unique()->sort()->join(', ');
 
                 return [
                     'key' => $g->first()['item_name'].'|'.$g->first()['unit'],
                     'name' => $g->first()['item_name'],
                     'category' => $g->first()['category'],
+                    'storage_label' => $labels('storage_label'),
+                    'purpose_label' => $labels('purpose_label'),
                     'unit' => $g->first()['unit'],
                     'brands' => $g->pluck('brand')->filter()->unique()->values()->all(),
                     'brand_count' => $g->count(),

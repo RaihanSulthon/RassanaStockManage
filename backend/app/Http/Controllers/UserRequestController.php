@@ -157,10 +157,10 @@ class UserRequestController extends Controller
             ->meta('Dibutuhkan tanggal', Fmt::date($ur->needed_date))
             ->meta('Catatan', $ur->note)
             ->table(null, [
-                ['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Jenis'],
+                ['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Jenis'], ['label' => 'Penyimpanan'],
                 ['label' => 'Satuan'], ['label' => 'Jumlah', 'type' => 'qty'], ['label' => 'Catatan'],
             ], $ur->items->values()->map(fn ($l, $i) => [
-                $i + 1, $l->item->label, $l->item->category->label(), $l->item->unit, $l->quantity, $l->note,
+                $i + 1, $l->item->label, $l->item->category->label(), $l->item->storageText(), $l->item->unit, $l->quantity, $l->note,
             ])->all())
             ->download($format, $request->user());
     }

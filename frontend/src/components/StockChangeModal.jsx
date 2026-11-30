@@ -4,6 +4,7 @@ import { Icon } from './icons'
 import api from '../lib/api'
 import { errorMessage, formatDate, formatQty, todayISO } from '../lib/format'
 import { useApi, useItems } from '../lib/hooks'
+import { bahanInfo } from '../lib/items'
 
 const LAINNYA = 'Lainnya'
 
@@ -256,6 +257,7 @@ export default function StockChangeModal({ location, onClose, onDone }) {
                       <tr key={l.item.id} className={`border-t border-slate-100 transition-colors ${l.filled ? 'bg-amber-50/70' : 'hover:bg-slate-50/70'}`}>
                         <td className="px-3 py-2">
                           <div className="font-medium text-slate-800">{l.item.label}</div>
+                          {bahanInfo(l.item) && <div className="text-xs text-slate-500">{bahanInfo(l.item)}</div>}
                           <div className="text-xs text-slate-400">{l.item.category === 'bahan' ? 'Bahan' : 'Barang'} · {l.item.unit}</div>
                         </td>
                         <td className="px-3 py-2 text-right text-slate-600">{formatQty(l.before)}</td>

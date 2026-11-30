@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ItemPurpose;
 use App\Enums\LocationType;
 use App\Enums\MovementType;
 use App\Enums\PoStatus;
@@ -71,12 +72,25 @@ class GrafikController extends Controller
      *
      * @return Collection<int, array{key: int|string, name: string, unit: string, brand: ?string}>
      */
-    private function itemGroups(iterable $ids, string $group): Collection
+    private function itemGroups(iterable $ids, string $group, ?string $purpose = null): Collection
     {
-        return Item::whereIn('id', collect($ids)->all())->get(['id', 'warehouse_id', 'name', 'brand', 'unit'])
+        return Item::whereIn('id', collect($ids)->all())->when($purpose, fn ($q) => $q->where('purpose', $purpose))
+            ->get(['id', 'warehouse_id', 'name', 'brand', 'unit'])
             ->mapWithKeys(fn ($i) => [$i->id => $group === 'jenis'
                 ? ['key' => self::jenisKey($i->warehouse_id, $i->name, $i->unit), 'name' => $i->name, 'unit' => $i->unit, 'brand' => $i->brand]
                 : ['key' => $i->id, 'name' => $i->label, 'unit' => $i->unit, 'brand' => $i->brand]]);
+    }
+
+    /** Filter peruntukan bahan (Dapur/Housekeeping/Laundry) untuk grafik per barang; barang (non-bahan) ikut tersaring. */
+    private function purpose(Request $request): ?string
+    {
+        return $request->validate(['purpose' => ['nullable', Rule::enum(ItemPurpose::class)]])['purpose'] ?? null;
+    }
+
+    /** Batasi query baris dokumen (alias tabel baris: $alias) ke bahan dengan peruntukan tertentu. */
+    private static function wherePurpose($query, ?string $purpose, string $alias)
+    {
+        return $query->when($purpose, fn ($q) => $q->join('items as pi', 'pi.id', '=', "{$alias}.item_id")->where('pi.purpose', $purpose));
     }
 
     private static function jenisKey(int $warehouseId, string $name, string $unit): string
@@ -99,6 +113,7 @@ class GrafikController extends Controller
         [$field, $options] = $this->pickLocation($request, $actor, LocationType::Field, 'field_id');
         $p = $this->period($request);
         $group = $this->group($request);
+        $purpose = $this->purpose($request);
         $usageTypes = [MovementType::Usage->value, MovementType::UsageCancel->value];
 
         // 1. Stok cukup untuk berapa hari: saldo ÷ rata-rata pemakaian 7 hari terakhir.
@@ -109,7 +124,7 @@ class GrafikController extends Controller
             ->groupBy('item_id')->selectRaw('item_id, -sum(quantity) as qty')->pluck('qty', 'item_id');
         $ids = collect($balances)->filter(fn ($q) => $q > 0)->keys()
             ->merge(collect($used7)->filter(fn ($q) => $q > 0)->keys())->unique()->values();
-        $groups = $this->itemGroups($ids, $group);
+        $groups = $this->itemGroups($ids, $group, $purpose);
         $cover = $ids->filter(fn ($id) => $groups->has($id))->groupBy(fn ($id) => $groups[$id]['key'])
             ->map(function (Collection $gIds, $key) use ($balances, $used7, $groups) {
                 $g = $groups[$gIds->first()];
@@ -132,7 +147,7 @@ class GrafikController extends Controller
         $rows = DB::table('stock_movements')->where('location_id', $field->id)->whereIn('type', $usageTypes)
             ->whereBetween('movement_date', [$p['from'], $p['to']])
             ->groupBy('item_id', 'bucket')->selectRaw("item_id, {$b} as bucket, -sum(quantity) as qty")->get();
-        $usedGroups = $this->itemGroups($rows->pluck('item_id')->unique(), $group);
+        $usedGroups = $this->itemGroups($rows->pluck('item_id')->unique(), $group, $purpose);
         $rows = $rows->filter(fn ($r) => $usedGroups->has($r->item_id))->map(fn ($r) => (object) [...(array) $r, 'key' => $usedGroups[$r->item_id]['key']]);
         $top = $rows->groupBy('key')->map(fn ($g) => $g->sum('qty'))->filter(fn ($t) => $t > 0)->sortDesc()->take(5);
         $usage = $top->map(function ($total, $key) use ($rows, $usedGroups, $p) {
@@ -151,7 +166,7 @@ class GrafikController extends Controller
 
         // 3. Penerimaan dari gudang: baris barang diterima lengkap vs kurang (dihitung per baris, tanpa campur satuan).
         $b = $this->bucketSql('t.transfer_date', $p['unit']);
-        $rec = DB::table('transfer_items as ti')->join('transfers as t', 't.id', '=', 'ti.transfer_id')
+        $rec = self::wherePurpose(DB::table('transfer_items as ti'), $purpose, 'ti')->join('transfers as t', 't.id', '=', 'ti.transfer_id')
             ->where('t.to_location_id', $field->id)->whereNotNull('t.received_at')
             ->whereBetween('t.transfer_date', [$p['from'], $p['to']])
             ->groupBy('bucket')
@@ -177,6 +192,7 @@ class GrafikController extends Controller
         return [
             'period' => $this->periodMeta($p),
             'group' => $group,
+            'purpose' => $purpose,
             'location' => ['id' => $field->id, 'name' => $field->name],
             'options' => $options,
             'cover' => $cover,
@@ -200,10 +216,12 @@ class GrafikController extends Controller
         [$wh, $options] = $this->pickLocation($request, $actor, LocationType::Warehouse, 'warehouse_id');
         $p = $this->period($request);
         $group = $this->group($request);
+        $purpose = $this->purpose($request);
 
         // 1. Stok vs batas min/max (min/max selalu per brand).
         $balances = DB::table('stock_balances')->where('location_id', $wh->id)->pluck('quantity', 'item_id');
-        $all = Item::where('warehouse_id', $wh->id)->where('is_active', true)->orderBy('name')->orderBy('brand')
+        $all = Item::where('warehouse_id', $wh->id)->where('is_active', true)->when($purpose, fn ($q) => $q->where('purpose', $purpose))
+            ->orderBy('name')->orderBy('brand')
             ->get(['id', 'name', 'brand', 'unit', 'min_stock', 'max_stock']);
         $statusOf = function ($i) use ($balances) {
             $bal = (float) ($balances[$i->id] ?? 0);
@@ -279,7 +297,7 @@ class GrafikController extends Controller
             ->map(fn ($r) => ['id' => $r->id, 'name' => $r->name, 'sent' => round((float) $r->sent, 3), 'transfers' => (int) $r->transfers]);
 
         // 4. Selisih kiriman per status (jumlah baris barang).
-        $short = DB::table('transfer_items as ti')->join('transfers as t', 't.id', '=', 'ti.transfer_id')
+        $short = self::wherePurpose(DB::table('transfer_items as ti'), $purpose, 'ti')->join('transfers as t', 't.id', '=', 'ti.transfer_id')
             ->where('t.from_location_id', $wh->id)->whereNotNull('ti.shortage_status')
             ->whereBetween('t.transfer_date', [$p['from'], $p['to']])
             ->groupBy('ti.shortage_status')->selectRaw('ti.shortage_status as status, count(*) as lines')->pluck('lines', 'status');
@@ -289,6 +307,7 @@ class GrafikController extends Controller
         return [
             'period' => $this->periodMeta($p),
             'group' => $group,
+            'purpose' => $purpose,
             'location' => ['id' => $wh->id, 'name' => $wh->name],
             'options' => $options,
             'items' => $byKey->map(fn (Collection $g, $key) => [
@@ -326,10 +345,12 @@ class GrafikController extends Controller
 
         // 2. Riwayat harga satu barang (per brand) atau satu jenis (semua brand-nya, per gudang).
         $group = $this->group($request);
+        $purpose = $this->purpose($request);
         $priced = DB::table('purchase_order_items as poi')->join('purchase_orders as po', 'po.id', '=', 'poi.purchase_order_id')
             ->join('items as i', 'i.id', '=', 'poi.item_id')->join('locations as l', 'l.id', '=', 'i.warehouse_id')
             ->whereIn('po.status', self::PO_COMMITTED)->whereBetween('po.order_date', [$p['from'], $p['to']])
             ->when($whId, fn ($q) => $q->where('po.warehouse_id', $whId))
+            ->when($purpose, fn ($q) => $q->where('i.purpose', $purpose))
             ->groupBy('i.id', 'i.warehouse_id', 'i.name', 'i.brand', 'i.unit', 'l.name')
             ->selectRaw('i.id, i.warehouse_id, i.name, i.brand, i.unit, l.name as warehouse, count(*) as lines')
             ->orderByDesc('lines')->orderBy('i.name')->get();
@@ -352,6 +373,7 @@ class GrafikController extends Controller
         return [
             'period' => $this->periodMeta($p),
             'group' => $group,
+            'purpose' => $purpose,
             'options' => $this->warehouseOptions(),
             'spend' => $this->stack($p, $rows, 'amount'),
             'items' => $byKey->map(fn ($g, $key) => [

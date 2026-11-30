@@ -28,6 +28,7 @@ trait PresentsDocuments
             'name' => $line->item?->label,
             'unit' => $line->item?->unit,
             'category' => $line->item?->category?->value,
+            ...($line->item?->bahanAttributes() ?? []),
             'note' => $line->note,
             ...$extra,
         ];

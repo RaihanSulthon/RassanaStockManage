@@ -43,16 +43,27 @@ class DemoDataSeeder extends Seeder
                 ['Sendok Plastik', 'Tanpa merek', 'impor', 'barang', 'pack', 20, 100, 9500],
                 ['Sabun Cuci Piring', 'Sunlight', 'lokal', 'barang', 'botol', 10, 50, 14500],
             ];
+            // Atribut khusus bahan: penyimpanan, sifat, peruntukan.
+            $bahan = [
+                'Beras' => ['dry', 'padat', 'dapur'],
+                'Telur Ayam' => ['chiller', 'padat', 'dapur'],
+                'Minyak Goreng' => ['dry', 'cair', 'dapur'],
+                'Gula Pasir' => ['dry', 'padat', 'dapur'],
+                'Daging Ayam' => ['frozen', 'padat', 'dapur'],
+                'Bawang Merah' => ['umum', 'padat', 'dapur'],
+            ];
             // Barang milik gudang: Gudang Pusat punya semua, Gudang Site Kalimantan hanya sebagian (harga lebih mahal).
             $remoteItems = ['Beras', 'Telur Ayam', 'Minyak Goreng', 'Gas LPG 12 kg', 'Kotak Makan'];
             foreach ($items as [$name, $brand, $origin, $cat, $unit, $min, $max, $price]) {
+                [$storage, $nature, $purpose] = $bahan[$name] ?? [null, null, null];
+                $attrs = ['brand' => $brand, 'origin' => $origin, 'storage' => $storage, 'nature' => $nature, 'purpose' => $purpose];
                 Item::firstOrCreate(['warehouse_id' => $pusat->id, 'name' => $name], [
-                    'brand' => $brand, 'origin' => $origin,
+                    ...$attrs,
                     'category' => $cat, 'unit' => $unit, 'min_stock' => $min, 'max_stock' => $max, 'price' => $price,
                 ]);
                 if (in_array($name, $remoteItems, true)) {
                     Item::firstOrCreate(['warehouse_id' => $remote->id, 'name' => $name], [
-                        'brand' => $brand, 'origin' => $origin,
+                        ...$attrs,
                         'category' => $cat, 'unit' => $unit, 'min_stock' => $min / 2, 'max_stock' => $max / 2, 'price' => round($price * 1.2),
                     ]);
                 }

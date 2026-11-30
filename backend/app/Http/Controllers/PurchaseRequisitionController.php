@@ -178,11 +178,11 @@ class PurchaseRequisitionController extends Controller
             ->meta('Dibutuhkan tanggal', Fmt::date($pr->needed_date))
             ->meta('Catatan', $pr->note)
             ->table(null, [
-                ['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Satuan'],
+                ['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Penyimpanan'], ['label' => 'Satuan'],
                 ['label' => 'Stok Gudang', 'type' => 'qty'], ['label' => 'Min', 'type' => 'qty'], ['label' => 'Max', 'type' => 'qty'],
                 ['label' => 'Jumlah Diminta', 'type' => 'qty'], ['label' => 'Catatan'],
             ], $pr->items->values()->map(fn ($l, $i) => [
-                $i + 1, $l->item->label, $l->item->unit, $stock[$l->item_id] ?? 0,
+                $i + 1, $l->item->label, $l->item->storageText(), $l->item->unit, $stock[$l->item_id] ?? 0,
                 $l->item->min_stock, $l->item->max_stock, $l->quantity, $l->note,
             ])->all())
             ->download($format, $request->user());

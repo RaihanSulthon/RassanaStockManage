@@ -5,6 +5,7 @@ import { Alert, Badge, Button, Card, ExportButtons, Field, Pager, Segmented, Tab
 import { Icon } from './icons'
 import { formatDate, formatDateTime, formatQty, todayISO } from '../lib/format'
 import { useApi } from '../lib/hooks'
+import { PURPOSES, STORAGES } from '../lib/items'
 import { toast } from '../lib/toast'
 
 const STATUS = {
@@ -24,6 +25,8 @@ export default function StockPanel({ location, canAdjust = false }) {
   const [date, setDate] = useState(todayISO())
   const [range, setRange] = useState({ from: todayISO(), to: todayISO() })
   const [category, setCategory] = useState('')
+  const [storage, setStorage] = useState('')
+  const [purpose, setPurpose] = useState('')
   const [tab, setTab] = useState('saldo')
   const [group, setGroup] = useState('brand') // brand | jenis
   const [page, setPage] = useState(1)
@@ -32,12 +35,18 @@ export default function StockPanel({ location, canAdjust = false }) {
 
   const loc = location?.id || ''
   const params = { location_id: loc, period, date, ...(period === 'custom' ? range : {}) }
-  const report = useApi(loc ? '/stock/report' : null, { ...params, group })
+  // Filter jenis/penyimpanan/peruntukan disaring di backend, jadi PDF/Excel ikut tersaring.
+  const reportParams = { ...params, group, category, storage, purpose }
+  const report = useApi(loc ? '/stock/report' : null, reportParams)
   const movements = useApi(loc && tab === 'mutasi' ? '/stock/movements' : null, { ...params, page })
   // Saat ganti tampilan, data lama (bentuk baris berbeda) jangan dirender sampai data baru datang.
-  const rows = report.data?.group === group ? report.data.data.filter((r) => !category || r.category === category) : []
+  const rows = report.data?.group === group ? report.data.data : []
   const isWarehouse = location?.type === 'warehouse'
-  const qs = new URLSearchParams(Object.entries({ ...params, group }).filter(([, v]) => v)).toString()
+  const qs = new URLSearchParams(Object.entries(reportParams).filter(([, v]) => v)).toString()
+  const attrColumns = [
+    { label: 'Penyimpanan', render: (r) => r.storage_label || <span className="text-slate-400">-</span> },
+    { label: 'Peruntukan', render: (r) => r.purpose_label || <span className="text-slate-400">-</span> },
+  ]
 
   return (
     <div className="space-y-4">
@@ -78,6 +87,18 @@ export default function StockPanel({ location, canAdjust = false }) {
               <option value="">Semua</option>
               <option value="bahan">Bahan</option>
               <option value="barang">Barang</option>
+            </select>
+          </Field>
+          <Field label="Penyimpanan">
+            <select value={storage} onChange={(e) => setStorage(e.target.value)} className={inputClass}>
+              <option value="">Semua</option>
+              {STORAGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </Field>
+          <Field label="Peruntukan">
+            <select value={purpose} onChange={(e) => setPurpose(e.target.value)} className={inputClass}>
+              <option value="">Semua</option>
+              {PURPOSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </Field>
         </div>
@@ -122,6 +143,7 @@ export default function StockPanel({ location, canAdjust = false }) {
                 ),
               },
               { label: 'Jenis', render: (r) => (r.category === 'bahan' ? 'Bahan' : 'Barang') },
+              ...attrColumns,
               { label: 'Satuan', render: (r) => r.unit },
               { label: 'Saldo awal', className: 'text-right', render: (r) => formatQty(r.opening) },
               { label: 'Masuk', className: 'text-right text-emerald-700', render: (r) => (r.in ? `+${formatQty(r.in)}` : '-') },
@@ -152,6 +174,7 @@ export default function StockPanel({ location, canAdjust = false }) {
             columns={[
               { label: 'Barang', render: (r) => <span className="font-medium text-slate-800">{r.name}</span> },
               { label: 'Jenis', render: (r) => (r.category === 'bahan' ? 'Bahan' : 'Barang') },
+              ...attrColumns,
               { label: 'Satuan', render: (r) => r.unit },
               { label: 'Saldo awal', className: 'text-right', render: (r) => formatQty(r.opening) },
               { label: 'Masuk', className: 'text-right text-emerald-700', render: (r) => (r.in ? `+${formatQty(r.in)}` : '-') },

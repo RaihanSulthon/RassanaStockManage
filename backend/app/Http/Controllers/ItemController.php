@@ -3,7 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ItemCategory;
+use App\Enums\ItemNature;
 use App\Enums\ItemOrigin;
+use App\Enums\ItemPurpose;
+use App\Enums\ItemStorage;
 use App\Enums\LocationType;
 use App\Enums\MovementType;
 use App\Enums\Role;
@@ -31,6 +34,8 @@ class ItemController extends Controller
             'location_id' => ['required', 'integer', 'exists:locations,id'],
             'category' => ['nullable', Rule::enum(ItemCategory::class)],
             'search' => ['nullable', 'string', 'max:100'],
+            'storage' => ['nullable', Rule::enum(ItemStorage::class)],
+            'purpose' => ['nullable', Rule::enum(ItemPurpose::class)],
         ], ['location_id.required' => 'Pilih gudang.']);
 
         $location = Location::findOrFail($request->query('location_id'));
@@ -40,6 +45,8 @@ class ItemController extends Controller
         $items = Item::query()
             ->where('warehouse_id', $location->warehouseId())
             ->when($request->query('category'), fn ($q, $v) => $q->where('category', $v))
+            ->when($request->query('storage'), fn ($q, $v) => $q->where('storage', $v))
+            ->when($request->query('purpose'), fn ($q, $v) => $q->where('purpose', $v))
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', 'ilike', "%{$search}%")->orWhere('brand', 'ilike', "%{$search}%")))
             ->when(! $request->boolean('all'), fn ($q) => $q->where('is_active', true))
             ->orderBy('category')->orderBy('name')->orderBy('brand')
@@ -58,10 +65,8 @@ class ItemController extends Controller
         $this->authorizeWarehouse($request->user(), $warehouseId);
 
         $data = $this->validated($request, $warehouseId);
-        $initial = $request->validate(
-            ['initial_stock' => ['nullable', 'numeric', 'min:0', 'max:99999999']],
-            ['initial_stock.min' => 'Stok awal tidak boleh negatif.'],
-        )['initial_stock'] ?? null;
+        $initial = $data['initial_stock'];
+        unset($data['initial_stock']);
 
         // Stok awal dicatat sebagai mutasi "Saldo awal", sama seperti lewat Ubah Stok,
         // supaya saldo dan buku mutasi tetap konsisten.
@@ -104,23 +109,46 @@ class ItemController extends Controller
         return response()->json(['message' => 'Barang dihapus.']);
     }
 
+    /**
+     * Isian wajib: nama, brand, asal, jenis, satuan, min & max, dan harga (hanya untuk
+     * Purchasing/Finance/Admin; Logistic tidak mengisi harga). Bahan juga wajib
+     * penyimpanan, sifat, dan peruntukan; untuk Barang ketiganya selalu dikosongkan.
+     */
     private function validated(Request $request, int $warehouseId, ?Item $item = null): array
     {
+        $canPrice = $request->user()->role->isPrivileged();
+        $bahan = 'required_if:category,'.ItemCategory::Bahan->value;
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'brand' => ['required', 'string', 'max:100'],
             'origin' => ['required', Rule::enum(ItemOrigin::class)],
             'category' => ['required', Rule::enum(ItemCategory::class)],
+            'storage' => ['nullable', $bahan, Rule::enum(ItemStorage::class)],
+            'nature' => ['nullable', $bahan, Rule::enum(ItemNature::class)],
+            'purpose' => ['nullable', $bahan, Rule::enum(ItemPurpose::class)],
             'unit' => ['required', 'string', 'max:30'],
-            'min_stock' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
-            'max_stock' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
-            'price' => ['nullable', 'numeric', 'min:0', 'max:9999999999999'],
+            'min_stock' => ['required', 'numeric', 'min:0', 'max:99999999'],
+            'max_stock' => ['required', 'numeric', 'min:0', 'max:99999999'],
+            'price' => [$canPrice ? 'required' : 'nullable', 'numeric', 'min:0', 'max:9999999999999'],
             'note' => ['nullable', 'string', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
+            // Quantity (stok awal) hanya saat menambah; divalidasi bersama isian lain agar semua error tampil sekaligus.
+            ...($item ? [] : ['initial_stock' => ['required', 'numeric', 'min:0', 'max:99999999']]),
         ], [
+            'initial_stock.required' => 'Isi quantity (stok yang ada sekarang). Isi 0 bila belum ada.',
+            'initial_stock.min' => 'Quantity tidak boleh negatif.',
             'origin.required' => 'Pilih asal barang.',
             'brand.required' => 'Isi nama brand. Untuk bahan tanpa merek, tulis "Tanpa merek".',
+            'storage.required_if' => 'Pilih tempat penyimpanan bahan.',
+            'nature.required_if' => 'Pilih sifat bahan.',
+            'purpose.required_if' => 'Pilih peruntukan bahan.',
+            'min_stock.required' => 'Isi stok minimal.',
+            'max_stock.required' => 'Isi stok maksimal.',
+            'price.required' => 'Isi harga satuan.',
         ]);
+        if ($data['category'] !== ItemCategory::Bahan->value) {
+            $data['storage'] = $data['nature'] = $data['purpose'] = null;
+        }
         if (isset($data['min_stock'], $data['max_stock']) && $data['max_stock'] < $data['min_stock']) {
             throw ValidationException::withMessages(['max_stock' => ['Stok maksimal harus lebih besar atau sama dengan stok minimal.']]);
         }
@@ -155,7 +183,7 @@ class ItemController extends Controller
         }
 
         // Harga hanya diatur Purchasing/Finance/Admin; Logistic tidak bisa mengubahnya.
-        if (! $request->user()->role->isPrivileged()) {
+        if (! $canPrice) {
             unset($data['price']);
         }
 
@@ -194,11 +222,16 @@ class ItemController extends Controller
             'origin_label' => $i->origin?->label(),
             'category' => $i->category->value,
             'category_label' => $i->category->label(),
+            ...$i->bahanAttributes(),
             'unit' => $i->unit,
             'note' => $i->note,
             'is_active' => $i->is_active,
-            // Min/max acuan PR: hanya role gudang ke atas.
-            ...($actor->role->isFieldRole() ? [] : ['min_stock' => $i->min_stock, 'max_stock' => $i->max_stock]),
+            // Min/max acuan PR, dan isian wajib yang belum lengkap: hanya role gudang ke atas.
+            ...($actor->role->isFieldRole() ? [] : [
+                'min_stock' => $i->min_stock,
+                'max_stock' => $i->max_stock,
+                'missing' => $i->missingFields($actor->role->isPrivileged()),
+            ]),
             // Harga hanya Purchasing/Finance/Admin.
             ...($actor->role->isPrivileged() ? ['price' => $i->price] : []),
         ];

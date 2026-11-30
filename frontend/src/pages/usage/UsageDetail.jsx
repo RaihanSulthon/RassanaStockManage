@@ -3,6 +3,7 @@ import { Alert, Badge, Card, Info, Loading, PageHeader, SectionTitle, Table, Tim
 import { Icon } from '../../components/icons'
 import { formatDateLong, formatDateTime, formatQty } from '../../lib/format'
 import { useApi } from '../../lib/hooks'
+import { bahanInfo } from '../../lib/items'
 
 /**
  * Detail satu Pemakaian Harian yang sudah tersimpan. Pemakaian tidak bisa dibatalkan;
@@ -44,7 +45,8 @@ export default function UsageDetail() {
           <Info label="Lapangan">{u.location?.name}</Info>
           <Info label="Dicatat oleh">{u.creator?.name}</Info>
           <Info label="Dicatat pada">{formatDateTime(u.created_at)}</Info>
-          {u.note && <Info label="Catatan">{u.note}</Info>}        </dl>
+          {u.note && <Info label="Catatan">{u.note}</Info>}
+        </dl>
       </Card>
 
       <Card>
@@ -52,7 +54,7 @@ export default function UsageDetail() {
         <Table
           rows={u.items}
           columns={[
-            { label: 'Barang', render: (l) => <span className="font-medium text-slate-900">{l.name}</span> },
+            { label: 'Barang', render: (l) => <><span className="font-medium text-slate-900">{l.name}</span>{bahanInfo(l) && <span className="block text-xs text-slate-500">{bahanInfo(l)}</span>}</> },
             { label: 'Jenis', render: (l) => (l.category ? <Badge tone={l.category === 'bahan' ? 'amber' : 'brand'}>{l.category === 'bahan' ? 'Bahan' : 'Barang'}</Badge> : '-') },
             { label: 'Satuan', render: (l) => l.unit },
             { label: 'Jumlah dipakai', className: 'text-right font-semibold text-slate-900', render: (l) => formatQty(l.quantity) },

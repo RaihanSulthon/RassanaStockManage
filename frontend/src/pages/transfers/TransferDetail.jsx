@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext'
 import api from '../../lib/api'
 import { errorMessage, formatDate, formatDateTime, formatQty, todayISO } from '../../lib/format'
 import { useApi, useItems, useLocations } from '../../lib/hooks'
+import { bahanInfo } from '../../lib/items'
 import { toast } from '../../lib/toast'
 import { Icon } from '../../components/icons'
 
@@ -221,7 +222,7 @@ function TransferView({ id }) {
         <Table
           rows={t.items}
           columns={[
-            { label: 'Barang', render: (l) => <span className="font-medium">{l.name}</span> },
+            { label: 'Barang', render: (l) => <><span className="font-medium">{l.name}</span>{bahanInfo(l) && <span className="block text-xs text-slate-500">{bahanInfo(l)}</span>}</> },
             { label: 'Satuan', render: (l) => l.unit },
             ...(showStock ? [{ label: 'Stok gudang sebelum', className: 'text-right text-slate-500', render: (l) => formatQty(l.stock_before) }] : []),
             { label: 'Dikirim', className: 'text-right', render: (l) => formatQty(l.quantity_sent) },
@@ -320,7 +321,7 @@ function TransferView({ id }) {
           <Table
             rows={lateLines}
             columns={[
-              { label: 'Barang', render: (l) => <span className="font-medium">{l.name}</span> },
+              { label: 'Barang', render: (l) => <><span className="font-medium">{l.name}</span>{bahanInfo(l) && <span className="block text-xs text-slate-500">{bahanInfo(l)}</span>}</> },
               { label: 'Belum sampai', className: 'text-right', render: (l) => `${formatQty(l.outstanding)} ${l.unit}` },
               {
                 label: 'Diterima sekarang',

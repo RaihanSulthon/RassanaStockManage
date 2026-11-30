@@ -6,6 +6,7 @@ import { Icon } from '../../components/icons'
 import { useAuth } from '../../context/AuthContext'
 import { PERIODS, formatDateTime, formatQty, todayISO } from '../../lib/format'
 import { useApi, useItems } from '../../lib/hooks'
+import { bahanInfo } from '../../lib/items'
 import { useDocument } from '../../lib/useDocument'
 
 const emptyForm = () => ({ warehouse_id: '', period: 'mingguan', needed_date: '', note: '', rows: [newLine()] })
@@ -14,7 +15,7 @@ const toForm = (d) => ({
   period: d.period,
   needed_date: d.needed_date || '',
   note: d.note || '',
-  rows: d.items.map((i) => newLine({ item_id: i.item_id, quantity: String(i.quantity), note: i.note || '', name: i.name, unit: i.unit })),
+  rows: d.items.map((i) => newLine({ item_id: i.item_id, quantity: String(i.quantity), note: i.note || '', name: i.name, unit: i.unit, info: bahanInfo(i) })),
 })
 const toPayload = (f) => ({
   warehouse_id: f.warehouse_id || null,

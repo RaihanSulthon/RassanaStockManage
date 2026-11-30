@@ -5,6 +5,7 @@ import { Alert, Card, Loading, PageHeader, Segmented, Tabs, selectSmClass } from
 import { useAuth } from '../../context/AuthContext'
 import { RANGES } from '../../lib/chartTheme'
 import { useApi } from '../../lib/hooks'
+import { PURPOSES } from '../../lib/items'
 import { FieldSection, FinanceSection, OverviewSection, PurchasingSection, WarehouseSection } from './sections'
 
 const TABS = {
@@ -36,9 +37,10 @@ export default function GrafikPage() {
   const [range, setRange] = useState('30d')
   const [group, setGroup] = useState('brand') // brand | jenis — berlaku untuk semua tab yang grafiknya per barang
   const [filters, setFilters] = useState({}) // per tab: { field_id, warehouse_id, item_id }
+  const [purpose, setPurpose] = useState('') // peruntukan bahan; berlaku di tab yang grafiknya per barang
   const hasGroup = GROUP_TABS.includes(tab)
 
-  const params = { range, ...(hasGroup ? { group } : {}), ...(filters[tab] || {}) }
+  const params = { range, ...(hasGroup ? { group, purpose: purpose || undefined } : {}), ...(filters[tab] || {}) }
   const { data, loading, error } = useApi(`/grafik/${tab}`, params)
   const setFilter = (patch) => setFilters((f) => ({ ...f, [tab]: { ...(f[tab] || {}), ...patch } }))
   // Pilihan barang per brand (id) tidak berlaku di tampilan per jenis (kunci jenis), jadi dikosongkan.
@@ -67,6 +69,18 @@ export default function GrafikPage() {
             value={group}
             onChange={changeGroup}
           />
+        )}
+        {hasGroup && (
+          <select
+            className={selectClass}
+            value={purpose}
+            onChange={(e) => setPurpose(e.target.value)}
+            aria-label="Peruntukan"
+            title="Hanya bahan dengan peruntukan ini yang dihitung (barang tidak ikut)"
+          >
+            <option value="">Semua peruntukan</option>
+            {PURPOSES.map(([v, l]) => <option key={v} value={v}>Bahan {l}</option>)}
+          </select>
         )}
         {data && <SectionFilters tab={tab} data={data} filters={filters[tab] || {}} setFilter={setFilter} />}
         {loading && (
