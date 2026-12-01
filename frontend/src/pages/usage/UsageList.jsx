@@ -17,15 +17,14 @@ function weekRange(iso) {
   return [fmt(monday), fmt(sunday)]
 }
 
-/** Cetak laporan pemakaian (PDF) untuk satu hari atau satu minggu. */
-function PrintPanel() {
+/**
+ * Filter periode / tanggal / lapangan. Dipakai untuk menyaring riwayat di bawahnya
+ * sekaligus untuk cetak laporan pemakaian (PDF) satu hari atau satu minggu.
+ */
+function PrintPanel({ period, setPeriod, date, setDate, locationId, setLocationId, from, to }) {
   const fields = useLocations().filter((l) => l.type === 'field')
-  const [period, setPeriod] = useState('harian')
-  const [date, setDate] = useState(todayISO())
-  const [locationId, setLocationId] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [from, to] = period === 'mingguan' ? weekRange(date) : [date, date]
 
   const print = async () => {
     setBusy(true)
@@ -52,7 +51,14 @@ function PrintPanel() {
           <Segmented options={[['harian', 'Harian'], ['mingguan', 'Mingguan']]} value={period} onChange={setPeriod} />
         </Field>
         <Field label={period === 'mingguan' ? 'Tanggal dalam minggu' : 'Tanggal'}>
-          <input type="date" value={date} max={todayISO()} onChange={(e) => e.target.value && setDate(e.target.value)} className={inputClass} />
+          <div className="flex items-center gap-2">
+            <input type="date" value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} className={inputClass} />
+            {date && (
+              <Button variant="secondary" onClick={() => setDate('')} title="Tampilkan semua tanggal">
+                Semua tanggal
+              </Button>
+            )}
+          </div>
         </Field>
         {fields.length > 1 && (
           <Field label="Lapangan">
@@ -62,13 +68,15 @@ function PrintPanel() {
             </select>
           </Field>
         )}
-        <Button onClick={print} disabled={busy}>
+        <Button onClick={print} disabled={busy || !date} title={date ? undefined : 'Pilih tanggal untuk mencetak PDF'}>
           {busy ? <Spinner className="h-4 w-4" /> : <Icon name="pdf" className="h-4 w-4" />}
           {busy ? 'Membuat PDF...' : 'Print PDF'}
         </Button>
       </div>
       <p className="mt-2 text-xs text-slate-500">
-        {period === 'mingguan' ? `Minggu ${formatDate(from)} – ${formatDate(to)} (Senin–Minggu), dengan jumlah per hari.` : `Pemakaian tanggal ${formatDate(from)}.`} Berisi total per barang dan rincian tiap pemakaian.
+        {!date
+          ? 'Menampilkan semua tanggal. Pilih tanggal untuk menyaring riwayat dan mencetak PDF.'
+          : `${period === 'mingguan' ? `Minggu ${formatDate(from)} – ${formatDate(to)} (Senin–Minggu), dengan jumlah per hari.` : `Pemakaian tanggal ${formatDate(from)}.`} Berisi total per barang dan rincian tiap pemakaian.`}
       </p>
     </Card>
   )
@@ -80,7 +88,36 @@ export default function UsageList() {
   const canCreate = ['user', 'operation1'].includes(user.role)
   const hasField = (user.locations || []).some((l) => l.type === 'field')
   const [page, setPage] = useState(1)
-  const list = useApi('/usages', { page })
+  const [period, setPeriodState] = useState('harian')
+  // Default: semua tanggal & semua lapangan; user yang memilih filternya.
+  const [date, setDateState] = useState('')
+  const [locationId, setLocationIdState] = useState('')
+  const [from, to] = !date ? ['', ''] : period === 'mingguan' ? weekRange(date) : [date, date]
+  // Ganti filter → kembali ke halaman 1.
+  const withReset = (setter) => (v) => {
+    setter(v)
+    setPage(1)
+  }
+  const filters = {
+    period,
+    setPeriod: withReset(setPeriodState),
+    date,
+    setDate: withReset(setDateState),
+    locationId,
+    setLocationId: withReset(setLocationIdState),
+    from,
+    to,
+  }
+  const list = useApi('/usages', {
+    page,
+    ...(date ? { date_from: from, date_to: to } : {}),
+    ...(locationId ? { location_id: locationId } : {}),
+  })
+  const emptyText = !date && !locationId
+    ? 'Belum ada pemakaian.'
+    : date
+      ? `Tidak ada pemakaian pada ${period === 'mingguan' ? `minggu ${formatDate(from)} – ${formatDate(to)}` : `tanggal ${formatDate(from)}`}${locationId ? ' di lapangan ini' : ''}.`
+      : 'Tidak ada pemakaian di lapangan ini.'
 
   const addButton = canCreate && hasField && (
     <LinkButton to="/usage/new">
@@ -100,7 +137,7 @@ export default function UsageList() {
 
       {canCreate && !hasField && <Alert kind="warn">Akun Anda belum ditugaskan ke lapangan. Hubungi Admin.</Alert>}
 
-      <PrintPanel />
+      <PrintPanel {...filters} />
 
       <Card>
         <h2 className="mb-4 text-base font-semibold text-slate-900">Riwayat pemakaian</h2>
@@ -108,14 +145,14 @@ export default function UsageList() {
 
         {!list.loading && !list.error && list.data?.data?.length === 0 ? (
           <EmptyState icon="clipboard" hint={canCreate && hasField ? 'Pemakaian yang sudah dikonfirmasi akan muncul di sini.' : undefined}>
-            Belum ada pemakaian.
+            {emptyText}
             {addButton && <div className="mt-4 flex justify-center">{addButton}</div>}
           </EmptyState>
         ) : (
           <Table
             loading={list.loading}
             rows={list.data?.data}
-            empty={list.error ? '-' : 'Belum ada pemakaian.'}
+            empty={list.error ? '-' : emptyText}
             columns={[
               {
                 label: 'Nomor',
