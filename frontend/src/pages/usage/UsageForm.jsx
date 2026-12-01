@@ -185,7 +185,7 @@ export default function UsageForm() {
       ) : (
         <Card>
           <Alert kind={message?.kind}>{message?.text}</Alert>
-          <Alert kind="info">Pastikan semua barang & jumlahnya sudah sesuai. Setelah dikonfirmasi, saldo lapangan langsung berkurang dan pemakaian hanya bisa dibatalkan maksimal 24 jam setelah disimpan.</Alert>
+          <Alert kind="info">Pastikan semua barang & jumlahnya sudah sesuai. Setelah dikonfirmasi, saldo lapangan langsung berkurang dan pemakaian tidak bisa dibatalkan.</Alert>
 
           <dl className="mb-5 grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>

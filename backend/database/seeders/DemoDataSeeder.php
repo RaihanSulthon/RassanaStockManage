@@ -31,26 +31,39 @@ class DemoDataSeeder extends Seeder
             Location::firstOrCreate(['type' => LocationType::Field->value, 'name' => 'Lapangan Site Kalimantan'], ['parent_id' => $remote->id]);
 
             $items = [
-                // nama, jenis, satuan, min, max, harga
-                ['Beras', 'bahan', 'kg', 100, 500, 13500],
-                ['Telur Ayam', 'bahan', 'butir', 300, 1500, 2200],
-                ['Minyak Goreng', 'bahan', 'liter', 40, 200, 17500],
-                ['Gula Pasir', 'bahan', 'kg', 20, 100, 16000],
-                ['Daging Ayam', 'bahan', 'kg', 50, 250, 38000],
-                ['Bawang Merah', 'bahan', 'kg', 10, 60, 42000],
-                ['Gas LPG 12 kg', 'barang', 'tabung', 5, 20, 210000],
-                ['Kotak Makan', 'barang', 'pcs', 500, 3000, 1200],
-                ['Sendok Plastik', 'barang', 'pack', 20, 100, 9500],
-                ['Sabun Cuci Piring', 'barang', 'botol', 10, 50, 14500],
+                // nama, brand, asal, jenis, satuan, min, max, harga
+                ['Beras', 'Topi Koki', 'lokal', 'bahan', 'kg', 100, 500, 13500],
+                ['Telur Ayam', 'Tanpa merek', 'lokal', 'bahan', 'butir', 300, 1500, 2200],
+                ['Minyak Goreng', 'Bimoli', 'lokal', 'bahan', 'liter', 40, 200, 17500],
+                ['Gula Pasir', 'Gulaku', 'lokal', 'bahan', 'kg', 20, 100, 16000],
+                ['Daging Ayam', 'Tanpa merek', 'lokal', 'bahan', 'kg', 50, 250, 38000],
+                ['Bawang Merah', 'Tanpa merek', 'lokal', 'bahan', 'kg', 10, 60, 42000],
+                ['Gas LPG 12 kg', 'Pertamina', 'lokal', 'barang', 'tabung', 5, 20, 210000],
+                ['Kotak Makan', 'Tanpa merek', 'lokal', 'barang', 'pcs', 500, 3000, 1200],
+                ['Sendok Plastik', 'Tanpa merek', 'impor', 'barang', 'pack', 20, 100, 9500],
+                ['Sabun Cuci Piring', 'Sunlight', 'lokal', 'barang', 'botol', 10, 50, 14500],
+            ];
+            // Atribut khusus bahan: penyimpanan, sifat, peruntukan.
+            $bahan = [
+                'Beras' => ['dry', 'padat', 'dapur'],
+                'Telur Ayam' => ['chiller', 'padat', 'dapur'],
+                'Minyak Goreng' => ['dry', 'cair', 'dapur'],
+                'Gula Pasir' => ['dry', 'padat', 'dapur'],
+                'Daging Ayam' => ['frozen', 'padat', 'dapur'],
+                'Bawang Merah' => ['umum', 'padat', 'dapur'],
             ];
             // Barang milik gudang: Gudang Pusat punya semua, Gudang Site Kalimantan hanya sebagian (harga lebih mahal).
             $remoteItems = ['Beras', 'Telur Ayam', 'Minyak Goreng', 'Gas LPG 12 kg', 'Kotak Makan'];
-            foreach ($items as [$name, $cat, $unit, $min, $max, $price]) {
+            foreach ($items as [$name, $brand, $origin, $cat, $unit, $min, $max, $price]) {
+                [$storage, $nature, $purpose] = $bahan[$name] ?? [null, null, null];
+                $attrs = ['brand' => $brand, 'origin' => $origin, 'storage' => $storage, 'nature' => $nature, 'purpose' => $purpose];
                 Item::firstOrCreate(['warehouse_id' => $pusat->id, 'name' => $name], [
+                    ...$attrs,
                     'category' => $cat, 'unit' => $unit, 'min_stock' => $min, 'max_stock' => $max, 'price' => $price,
                 ]);
                 if (in_array($name, $remoteItems, true)) {
                     Item::firstOrCreate(['warehouse_id' => $remote->id, 'name' => $name], [
+                        ...$attrs,
                         'category' => $cat, 'unit' => $unit, 'min_stock' => $min / 2, 'max_stock' => $max / 2, 'price' => round($price * 1.2),
                     ]);
                 }

@@ -13,8 +13,13 @@ const COVER = [
 ]
 const coverStatus = (d) => (d === null ? null : COVER.find((c) => d < c.max))
 
+// Per jenis: satu baris mewakili beberapa brand; tampilkan brand-nya sebagai keterangan.
+const brandNote = (r) => (r.brands?.length ? `${r.brands.length} brand: ${r.brands.join(', ')}` : '')
+const brandColumn = (byJenis) => (byJenis ? [{ label: 'Brand', render: (r) => r.brands?.join(', ') || '-' }] : [])
+
 export function FieldSection({ data }) {
   const { cover, usage, receipts, ur, period } = data
+  const byJenis = data.group === 'jenis'
   const unit = period.unit
   const shown = cover.slice(0, 12)
   const totalComplete = receipts.reduce((s, r) => s + r.complete, 0)
@@ -27,13 +32,14 @@ export function FieldSection({ data }) {
       <ChartCard
         className="lg:col-span-2"
         title="Stok cukup untuk berapa hari"
-        subtitle="Sisa stok lapangan ÷ rata-rata pemakaian 7 hari terakhir. Barang yang segera habis sebaiknya segera dimintakan lewat UR."
+        subtitle={`Sisa stok lapangan ÷ rata-rata pemakaian 7 hari terakhir${byJenis ? ', semua brand dijumlahkan' : ''}. Barang yang segera habis sebaiknya segera dimintakan lewat UR.`}
         empty={cover.length === 0}
         emptyText="Belum ada stok atau pemakaian di lapangan ini."
         legend={[...COVER.map((c) => ({ label: `${c.label} (${c.max === 3 ? '< 3' : c.max === 7 ? '3–7' : '≥ 7'} hari)`, color: c.color })), { label: 'Tidak dipakai 7 hari terakhir', color: '#cbd5e1' }]}
         table={{
           columns: [
             { label: 'Barang', render: (r) => r.name },
+            ...brandColumn(byJenis),
             { label: 'Sisa', right: true, render: (r) => `${formatQty(r.balance)} ${r.unit}` },
             { label: 'Rata-rata/hari', right: true, render: (r) => `${num(r.avg_daily, 2)} ${r.unit}` },
             { label: 'Cukup untuk', right: true, render: (r) => (r.days === null ? 'Tidak dipakai' : days(r.days)) },
@@ -48,7 +54,7 @@ export function FieldSection({ data }) {
             return {
               key: r.item_id,
               label: r.name,
-              sub: `Sisa ${formatQty(r.balance)} ${r.unit} · pakai ±${num(r.avg_daily, 2)}/hari`,
+              sub: [byJenis && brandNote(r), `Sisa ${formatQty(r.balance)} ${r.unit} · pakai ±${num(r.avg_daily, 2)}/hari`].filter(Boolean).join(' · '),
               value: r.days === null ? 0 : Math.min(r.days, 30),
               display: r.days === null ? '-' : r.days >= 30 ? '30+ hari' : days(r.days),
               color: st?.color || '#cbd5e1',
@@ -61,13 +67,14 @@ export function FieldSection({ data }) {
 
       <ChartCard
         className="lg:col-span-2"
-        title="Tren pemakaian — 5 barang terbanyak"
-        subtitle="Tiap barang punya grafik sendiri karena satuannya berbeda."
+        title={`Tren pemakaian — 5 ${byJenis ? 'jenis' : 'barang'} terbanyak`}
+        subtitle={`Tiap ${byJenis ? 'jenis (semua brand dijumlahkan)' : 'barang'} punya grafik sendiri karena satuannya berbeda.`}
         empty={usage.length === 0}
         emptyText="Belum ada pemakaian pada periode ini."
         table={{
           columns: [
             { label: 'Barang', render: (r) => r.name },
+            ...brandColumn(byJenis),
             { label: 'Total dipakai', right: true, render: (r) => `${formatQty(r.total)} ${r.unit}` },
           ],
           rows: usage,
@@ -80,6 +87,7 @@ export function FieldSection({ data }) {
                 <span className="truncate font-medium text-slate-700">{u.name}</span>
                 <span className="shrink-0 text-xs text-slate-500">total {formatQty(u.total)} {u.unit}</span>
               </div>
+              {byJenis && <div className="-mt-0.5 mb-1 truncate text-xs text-slate-400">{brandNote(u)}</div>}
               <MiniTrend points={u.points} unit={unit} color={SERIES[0]} valueLabel={`Dipakai (${u.unit})`} />
             </div>
           ))}
@@ -189,18 +197,62 @@ const vendorLegend = [
   { label: 'Lewat estimasi, belum datang', color: STATUS.critical },
 ]
 
+/** Per jenis: tiap baris = total stok satu jenis, batangnya komposisi per brand (100%), diwarnai status min/max brand itu. */
+function JenisStockCard({ rows }) {
+  const below = rows.filter((r) => r.below).length
+  return (
+    <ChartCard
+      className="lg:col-span-2"
+      title="Stok gudang per jenis"
+      subtitle={`Total stok semua brand per jenis barang. Batang menunjukkan komposisi per brand; warnanya status min/max masing-masing brand. ${below} jenis punya brand di bawah minimal.`}
+      empty={rows.length === 0}
+      emptyText="Belum ada barang aktif di gudang ini."
+      legend={[{ label: 'Brand di bawah min', color: LIMIT.below.color }, { label: 'Brand di atas max', color: LIMIT.above.color }, { label: 'Brand normal', color: LIMIT.ok.color }]}
+      table={{
+        columns: [
+          { label: 'Jenis', render: (r) => r.name },
+          { label: 'Brand', render: (r) => r.parts.map((p) => `${p.brand} ${formatQty(p.balance)}${p.status === 'ok' ? '' : ` (${LIMIT[p.status].label.toLowerCase()})`}`).join(', ') },
+          { label: 'Total stok', right: true, render: (r) => `${formatQty(r.balance)} ${r.unit}` },
+          { label: 'Di bawah min', right: true, render: (r) => r.below || '-' },
+          { label: 'Di atas max', right: true, render: (r) => r.above || '-' },
+        ],
+        rows,
+      }}
+    >
+      <StackedBarList
+        max={100}
+        rows={rows.map((r) => ({
+          key: r.key,
+          label: r.name,
+          sub: [`${r.brand_count} brand`, r.below && `${r.below} di bawah min`, r.above && `${r.above} di atas max`].filter(Boolean).join(' · '),
+          display: `${formatQty(r.balance)} ${r.unit}`,
+          parts: r.parts.map((p) => ({
+            key: p.item_id,
+            label: p.brand,
+            value: r.balance > 0 ? (p.balance / r.balance) * 100 : 0,
+            display: `${formatQty(p.balance)} ${r.unit}${p.status === 'ok' ? '' : ` · ${LIMIT[p.status].label.toLowerCase()}`}`,
+            color: LIMIT[p.status].color,
+          })),
+        }))}
+      />
+    </ChartCard>
+  )
+}
+
 export function WarehouseSection({ data }) {
   const { limits, limits_missing, flow, distribution, shortages, vendors, item, period } = data
+  const byJenis = data.group === 'jenis'
   const unit = period.unit
   const below = limits.filter((l) => l.status === 'below').length
   const above = limits.filter((l) => l.status === 'above').length
   const flowIn = flow.reduce((s, r) => s + r.in, 0)
   const flowOut = flow.reduce((s, r) => s + r.out, 0)
   const shortTotal = shortages.reduce((s, r) => s + r.count, 0)
-  const itemName = item ? `${item.name} (${item.unit})` : '-'
+  const itemName = item ? `${item.name} (${item.unit})${byJenis && item.brands?.length > 1 ? ` · ${item.brands.length} brand` : ''}` : '-'
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
+      {byJenis ? <JenisStockCard rows={data.jenis_stock || []} /> : (
       <ChartCard
         className="lg:col-span-2"
         title="Stok gudang vs batas minimal & maksimal"
@@ -221,10 +273,11 @@ export function WarehouseSection({ data }) {
       >
         <LimitRows rows={limits} />
       </ChartCard>
+      )}
 
       <ChartCard
         title={`Barang masuk vs keluar — ${itemName}`}
-        subtitle={`Masuk dari vendor (+ selisih kembali) ${formatQty(flowIn)}, keluar ke lapangan ${formatQty(flowOut)} ${item?.unit || ''}. Ganti barang di filter atas.`}
+        subtitle={`Masuk dari vendor (+ selisih kembali) ${formatQty(flowIn)}, keluar ke lapangan ${formatQty(flowOut)} ${item?.unit || ''}${byJenis ? ', semua brand dijumlahkan' : ''}. Ganti ${byJenis ? 'jenis' : 'barang'} di filter atas.`}
         empty={!item || flowIn + flowOut === 0}
         emptyText="Tidak ada barang masuk/keluar untuk barang ini pada periode ini."
         legend={[{ label: 'Masuk', color: SERIES[0] }, { label: 'Keluar ke lapangan', color: SERIES[1] }]}
@@ -242,7 +295,7 @@ export function WarehouseSection({ data }) {
 
       <ChartCard
         title={`Distribusi ke lapangan — ${itemName}`}
-        subtitle="Jumlah yang dikirim ke tiap lapangan pada periode ini."
+        subtitle={`Jumlah yang dikirim ke tiap lapangan pada periode ini${byJenis ? ' (semua brand dijumlahkan)' : ''}.`}
         empty={distribution.length === 0}
         emptyText="Barang ini belum dikirim ke lapangan pada periode ini."
         table={{
@@ -311,6 +364,7 @@ function Meter({ label, pct, color }) {
 
 export function PurchasingSection({ data }) {
   const { spend, prices, items, item_id, vendors, pipeline, period } = data
+  const byJenis = data.group === 'jenis'
   const unit = period.unit
   const series = stackSeries(spend.series)
   const item = items.find((i) => i.id === item_id)
@@ -319,11 +373,17 @@ export function PurchasingSection({ data }) {
     label: formatDate(p.date).replace(/\s\d{4}$/, ''),
     title: `${formatDate(p.date)} · ${p.number}`,
     value: p.price,
-    detail: [{ label: 'Harga satuan', value: formatMoney(p.price) }, { label: 'Vendor', value: p.vendor }],
+    detail: [
+      { label: 'Harga satuan', value: formatMoney(p.price) },
+      ...(byJenis ? [{ label: 'Brand', value: p.brand || '-' }] : []),
+      { label: 'Vendor', value: p.vendor },
+    ],
   }))
   const first = prices[0]?.price
   const last = prices[prices.length - 1]?.price
-  const change = first && last && prices.length > 1 ? ((last - first) / first) * 100 : null
+  // Per jenis, PO pertama & terakhir bisa beda brand, jadi persentase naik/turun tidak bermakna.
+  const change = !byJenis && first && last && prices.length > 1 ? ((last - first) / first) * 100 : null
+  const priceBrands = [...new Set(prices.map((p) => p.brand).filter(Boolean))]
   const stageMax = Math.max(...pipeline.stages.map((s) => s.count), 0)
 
   return (
@@ -355,13 +415,18 @@ export function PurchasingSection({ data }) {
 
       <ChartCard
         title={`Riwayat harga — ${item ? `${item.name} (${item.unit})` : '-'}`}
-        subtitle={change === null ? 'Harga satuan per PO. Pilih barang di filter atas.' : `Harga ${change > 0 ? 'naik' : change < 0 ? 'turun' : 'tetap'} ${num(Math.abs(change), 1)}% dari PO pertama ke terakhir pada periode ini.`}
+        subtitle={
+          byJenis
+            ? `Harga satuan per PO untuk semua brand jenis ini${priceBrands.length ? ` (${priceBrands.join(', ')})` : ''}. Arahkan kursor ke titik untuk melihat brand-nya.`
+            : change === null ? 'Harga satuan per PO. Pilih barang di filter atas.' : `Harga ${change > 0 ? 'naik' : change < 0 ? 'turun' : 'tetap'} ${num(Math.abs(change), 1)}% dari PO pertama ke terakhir pada periode ini.`
+        }
         empty={prices.length === 0}
-        emptyText="Belum ada PO untuk barang ini pada periode ini."
+        emptyText={`Belum ada PO untuk ${byJenis ? 'jenis' : 'barang'} ini pada periode ini.`}
         table={{
           columns: [
             { label: 'Tanggal', render: (r) => formatDate(r.date) },
             { label: 'PO', render: (r) => r.number },
+            ...(byJenis ? [{ label: 'Brand', render: (r) => r.brand || '-' }] : []),
             { label: 'Vendor', render: (r) => r.vendor },
             { label: 'Harga', right: true, render: (r) => formatMoney(r.price) },
           ],

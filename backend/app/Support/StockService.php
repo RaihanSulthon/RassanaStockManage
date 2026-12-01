@@ -52,7 +52,7 @@ class StockService
             throw ValidationException::withMessages([
                 $errorKey ?? 'items' => [sprintf(
                     'Stok %s di %s tidak cukup. Tersedia %s %s.',
-                    $item?->name, $location?->name, Fmt::qty($balance->quantity), $item?->unit,
+                    $item?->label, $location?->name, Fmt::qty($balance->quantity), $item?->unit,
                 )],
             ]);
         }
@@ -117,7 +117,7 @@ class StockService
                         ->whereDate('created_at', '<=', $to));
                 }
             })
-            ->orderBy('category')->orderBy('name')
+            ->orderBy('category')->orderBy('name')->orderBy('brand')
             ->get();
 
         return $items->map(function (Item $item) use ($sums, $location) {
@@ -140,8 +140,11 @@ class StockService
 
             return [
                 'item_id' => $item->id,
-                'name' => $item->name,
+                'name' => $item->label,
+                'item_name' => $item->name,
+                'brand' => $item->brand,
                 'category' => $item->category->value,
+                ...$item->bahanAttributes(),
                 'unit' => $item->unit,
                 'opening' => $opening,
                 'in' => $in,
@@ -152,6 +155,38 @@ class StockService
                 'status' => $status,
             ];
         })->values();
+    }
+
+    /**
+     * Total per jenis barang: semua brand dengan nama yang sama dijumlahkan (nama sudah diseragamkan
+     * saat disimpan, dan satuannya dijamin sama). Min/max tetap per brand, jadi yang dilaporkan
+     * di sini adalah berapa brand yang di bawah minimal / di atas maksimal.
+     */
+    public static function groupByJenis(Collection $rows): Collection
+    {
+        return $rows->groupBy(fn ($r) => mb_strtolower($r['item_name']).'|'.mb_strtolower($r['unit']))
+            ->map(function (Collection $g) {
+                $sum = fn ($k) => round($g->sum($k), 3);
+                // Brand dalam satu jenis bisa disimpan/diperuntukkan berbeda; tampilkan semuanya.
+                $labels = fn ($k) => $g->pluck($k)->filter()->unique()->sort()->join(', ');
+
+                return [
+                    'key' => $g->first()['item_name'].'|'.$g->first()['unit'],
+                    'name' => $g->first()['item_name'],
+                    'category' => $g->first()['category'],
+                    'storage_label' => $labels('storage_label'),
+                    'purpose_label' => $labels('purpose_label'),
+                    'unit' => $g->first()['unit'],
+                    'brands' => $g->pluck('brand')->filter()->unique()->values()->all(),
+                    'brand_count' => $g->count(),
+                    'opening' => $sum('opening'),
+                    'in' => $sum('in'),
+                    'out' => $sum('out'),
+                    'closing' => $sum('closing'),
+                    'below_min' => $g->where('status', 'below_min')->count(),
+                    'above_max' => $g->where('status', 'above_max')->count(),
+                ];
+            })->values();
     }
 
     /** Rentang tanggal untuk periode laporan. @return array{0: string, 1: string} */

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { Alert, Card, ExportButtons, Info, Loading, PageHeader, Table, Timeline } from '../../components/ui'
 import { formatDate, formatQty } from '../../lib/format'
 import { useApi } from '../../lib/hooks'
+import { bahanInfo } from '../../lib/items'
 
 /** Satu penerimaan barang vendor: jumlah diterima + stok gudang sebelum & sesudah. */
 export default function ReceiptDetail() {
@@ -33,7 +34,7 @@ export default function ReceiptDetail() {
         <Table
           rows={r.items}
           columns={[
-            { label: 'Barang', render: (l) => <span className="font-medium">{l.name}</span> },
+            { label: 'Barang', render: (l) => <><span className="font-medium">{l.name}</span>{bahanInfo(l) && <span className="block text-xs text-slate-500">{bahanInfo(l)}</span>}</> },
             { label: 'Satuan', render: (l) => l.unit },
             { label: 'Stok gudang sebelum', className: 'text-right text-slate-500', render: (l) => formatQty(l.stock_before) },
             { label: 'Diterima', className: 'text-right text-emerald-700', render: (l) => `+${formatQty(l.quantity_received)}` },

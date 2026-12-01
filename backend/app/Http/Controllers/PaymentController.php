@@ -155,7 +155,7 @@ class PaymentController extends Controller
                 ['label' => 'Dipesan', 'type' => 'qty'], ['label' => 'Diterima', 'type' => 'qty'],
                 ['label' => 'Harga Satuan', 'type' => 'money'], ['label' => 'Nilai Diterima', 'type' => 'money'],
             ], $po->items->values()->map(fn ($l, $i) => [
-                $i + 1, $l->item->name, $l->item->unit, $l->quantity, $l->quantity_received, $l->unit_price,
+                $i + 1, $l->item->label, $l->item->unit, $l->quantity, $l->quantity_received, $l->unit_price,
                 round($l->quantity_received * $l->unit_price, 2),
             ])->all(), [null, 'TOTAL', null, null, null, null, $received])
             ->download($format, $request->user());

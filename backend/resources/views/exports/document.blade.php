@@ -14,7 +14,7 @@
         table.grid td { border-bottom: 1px solid #e2e8f0; padding: 4px 5px; }
         table.grid tr:nth-child(even) td { background: #f8fafc; }
         table.grid tr.total td { font-weight: bold; border-top: 1.5px solid #0f172a; background: #fff; }
-        .r { text-align: right; }
+        .r, table.grid th.r { text-align: right; }
         .notes { margin-top: 12px; }
         .footer { margin-top: 14px; color: #64748b; font-size: 9px; }
     </style>

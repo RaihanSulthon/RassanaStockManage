@@ -1,4 +1,5 @@
 import { formatQty } from '../lib/format'
+import { bahanInfo } from '../lib/items'
 import { Icon } from './icons'
 import { inputSmClass, thClass } from './ui'
 
@@ -67,7 +68,8 @@ export default function LineItemsEditor({
                             <optgroup key={g.cat} label={g.cat === 'bahan' ? 'Bahan' : 'Barang'}>
                               {g.list.map((it) => (
                                 <option key={it.id} value={it.id} disabled={used.has(it.id) && Number(r.item_id) !== it.id}>
-                                  {it.name}
+                                  {it.label || it.name}
+                                  {bahanInfo(it) ? ` — ${bahanInfo(it)}` : ''}
                                 </option>
                               ))}
                             </optgroup>
@@ -75,8 +77,10 @@ export default function LineItemsEditor({
                         )}
                       </select>
                     ) : (
-                      <span className="font-medium text-slate-800">{r.name || item?.name}</span>
+                      <span className="font-medium text-slate-800">{r.name || item?.label || item?.name}</span>
                     )}
+                    {/* Penyimpanan · sifat · peruntukan (hanya bahan) */}
+                    {(r.info || bahanInfo(item)) && <p className="mt-0.5 text-xs text-slate-500">{r.info || bahanInfo(item)}</p>}
                     {err(i, 'item_id') && <p className="mt-1 text-xs font-medium text-red-600">{err(i, 'item_id')}</p>}
                   </td>
                   <td className="px-3 py-2.5 text-slate-500">{r.unit || item?.unit || '-'}</td>

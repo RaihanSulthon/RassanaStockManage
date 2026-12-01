@@ -37,7 +37,8 @@ class LineItems
         ]);
 
         $seen = [];
-        $inactive = Item::whereIn('id', array_column($data['items'], 'item_id'))->where('is_active', false)->pluck('name', 'id');
+        $inactive = Item::whereIn('id', array_column($data['items'], 'item_id'))->where('is_active', false)
+            ->get(['id', 'name', 'brand'])->mapWithKeys(fn ($i) => [$i->id => $i->label]);
         foreach ($data['items'] as $i => $line) {
             if (isset($seen[$line['item_id']])) {
                 throw ValidationException::withMessages(["items.{$i}.item_id" => ['Barang ini sudah ada di daftar.']]);
@@ -78,7 +79,7 @@ class LineItems
         $names = Item::whereIn('id', [...collect($oldLines)->pluck('item_id'), ...array_column($newLines, 'item_id')])->get()->keyBy('id');
         $old = collect($oldLines)->keyBy('item_id');
         $new = collect($newLines)->keyBy('item_id');
-        $label = fn ($id) => $names[$id]->name ?? "#{$id}";
+        $label = fn ($id) => $names[$id]->label ?? "#{$id}";
         $unit = fn ($id) => $names[$id]->unit ?? '';
 
         $changes = [];

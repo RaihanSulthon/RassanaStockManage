@@ -279,7 +279,7 @@ class PurchaseOrderController extends Controller
 
                 $remaining = round($poItem->quantity - $poItem->quantity_received, 3);
                 if (abs($remaining) > 0.0005) {
-                    $diffs[] = $poItem->item->name.': '.($remaining > 0
+                    $diffs[] = $poItem->item->label.': '.($remaining > 0
                         ? 'kurang '.Fmt::qty($remaining)
                         : 'lebih '.Fmt::qty(-$remaining)).' '.$poItem->item->unit;
                 }
@@ -361,12 +361,12 @@ class PurchaseOrderController extends Controller
             ->meta('Disetujui oleh', $po->approver ? $po->approver->name.' ('.Fmt::datetime($po->approved_at).')' : '-')
             ->meta('Catatan', $po->note)
             ->table(null, [
-                ['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Satuan'],
+                ['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Penyimpanan'], ['label' => 'Satuan'],
                 ['label' => 'Jumlah', 'type' => 'qty'], ['label' => 'Harga Satuan', 'type' => 'money'],
                 ['label' => 'Subtotal', 'type' => 'money'], ['label' => 'Catatan'],
             ], $po->items->values()->map(fn ($l, $i) => [
-                $i + 1, $l->item->name, $l->item->unit, $l->quantity, $l->unit_price, $l->subtotal, $l->note,
-            ])->all(), [null, 'TOTAL', null, null, null, $po->total, null])
+                $i + 1, $l->item->label, $l->item->storageText(), $l->item->unit, $l->quantity, $l->unit_price, $l->subtotal, $l->note,
+            ])->all(), [null, 'TOTAL', null, null, null, null, $po->total, null])
             ->download($format, $request->user());
     }
 
@@ -379,7 +379,7 @@ class PurchaseOrderController extends Controller
         $prices = $request->user()->can('viewPrices', PurchaseOrder::class);
 
         $summaryCols = [
-            ['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Satuan'],
+            ['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Penyimpanan'], ['label' => 'Satuan'],
             ['label' => 'Dipesan', 'type' => 'qty'], ['label' => 'Diterima', 'type' => 'qty'],
             ['label' => 'Selisih', 'type' => 'qty'], ['label' => 'Keterangan'],
         ];
@@ -395,7 +395,7 @@ class PurchaseOrderController extends Controller
             ->meta('Jumlah penerimaan', $po->receipts->count().' kali')
             ->table('Ringkasan per barang', $summaryCols, $po->items->values()->map(function ($l, $i) use ($prices) {
                 $diff = round($l->quantity_received - $l->quantity, 3);
-                $row = [$i + 1, $l->item->name, $l->item->unit, $l->quantity, $l->quantity_received, $diff,
+                $row = [$i + 1, $l->item->label, $l->item->storageText(), $l->item->unit, $l->quantity, $l->quantity_received, $diff,
                     $diff < 0 ? 'Kurang' : ($diff > 0 ? 'Lebih' : 'Sesuai')];
                 if ($prices) {
                     array_push($row, $l->unit_price, round($l->quantity_received * $l->unit_price, 2));
@@ -407,8 +407,8 @@ class PurchaseOrderController extends Controller
         foreach ($po->receipts as $r) {
             $doc->table(
                 "{$r->number} · Surat jalan {$r->delivery_note_number} · ".Fmt::date($r->received_date)." · diterima {$r->receiver->name}",
-                [['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Satuan'], ['label' => 'Jumlah Diterima', 'type' => 'qty'], ['label' => 'Catatan']],
-                $r->items->values()->map(fn ($l, $i) => [$i + 1, $l->item->name, $l->item->unit, $l->quantity_received, $l->note])->all(),
+                [['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Penyimpanan'], ['label' => 'Satuan'], ['label' => 'Jumlah Diterima', 'type' => 'qty'], ['label' => 'Catatan']],
+                $r->items->values()->map(fn ($l, $i) => [$i + 1, $l->item->label, $l->item->storageText(), $l->item->unit, $l->quantity_received, $l->note])->all(),
             );
         }
 

@@ -5,7 +5,7 @@ import { errorMessage } from './format'
 /** GET sederhana dengan status loading/error dan reload(). params di-serialize agar stabil. */
 export function useApi(url, params) {
   const key = JSON.stringify(params || {})
-  const [state, setState] = useState({ data: null, loading: !!url, error: '' })
+  const [state, setState] = useState({ url, data: null, loading: !!url, error: '' })
   const [tick, setTick] = useState(0)
 
   useEffect(() => {
@@ -14,8 +14,8 @@ export function useApi(url, params) {
     setState((s) => ({ ...s, loading: true, error: '' }))
     api
       .get(url, { params: JSON.parse(key) })
-      .then((res) => !cancelled && setState({ data: res.data, loading: false, error: '' }))
-      .catch((err) => !cancelled && setState({ data: null, loading: false, error: errorMessage(err, 'Gagal memuat data.') }))
+      .then((res) => !cancelled && setState({ url, data: res.data, loading: false, error: '' }))
+      .catch((err) => !cancelled && setState({ url, data: null, loading: false, error: errorMessage(err, 'Gagal memuat data.') }))
     return () => {
       cancelled = true
     }
@@ -23,7 +23,11 @@ export function useApi(url, params) {
 
   const reload = useCallback(() => setTick((t) => t + 1), [])
 
-  return { ...state, reload }
+  // Hasil milik URL lain tidak boleh dipakai (bentuk datanya bisa berbeda).
+  // Perubahan params saja tetap menampilkan data lama sampai data baru datang.
+  if (state.url !== url) return { data: null, loading: !!url, error: '', reload }
+
+  return { data: state.data, loading: state.loading, error: state.error, reload }
 }
 
 /**

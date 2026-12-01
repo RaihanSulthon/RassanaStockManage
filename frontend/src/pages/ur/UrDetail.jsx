@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext'
 import { formatDate, formatDateTime, formatQty, todayISO } from '../../lib/format'
 import { isFieldRole } from '../../lib/roles'
 import { useApi, useItems } from '../../lib/hooks'
+import { bahanInfo } from '../../lib/items'
 import { useDocument } from '../../lib/useDocument'
 
 const emptyForm = () => ({ field_id: '', needed_date: '', note: '', rows: [newLine()] })
@@ -13,7 +14,7 @@ const toForm = (d) => ({
   field_id: d.field?.id || '',
   needed_date: d.needed_date || '',
   note: d.note || '',
-  rows: d.items.map((i) => newLine({ item_id: i.item_id, quantity: String(i.quantity), note: i.note || '', name: i.name, unit: i.unit })),
+  rows: d.items.map((i) => newLine({ item_id: i.item_id, quantity: String(i.quantity), note: i.note || '', name: i.name, unit: i.unit, info: bahanInfo(i) })),
 })
 const toPayload = (f) => ({
   field_id: f.field_id || null,

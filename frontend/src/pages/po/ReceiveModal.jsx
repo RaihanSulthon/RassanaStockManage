@@ -3,6 +3,7 @@ import { Alert, Button, Field, Modal, inputClass } from '../../components/ui'
 import api from '../../lib/api'
 import { errorMessage, formatQty, todayISO } from '../../lib/format'
 import { useApi } from '../../lib/hooks'
+import { bahanInfo } from '../../lib/items'
 
 /** Logistic: terima barang & surat jalan dari vendor (bisa bertahap). Jumlah diisi sesuai barang aktual; stok gudang sebelum/sesudah ikut ditampilkan. */
 export default function ReceiveModal({ po, onClose, onDone }) {
@@ -74,7 +75,7 @@ export default function ReceiveModal({ po, onClose, onDone }) {
               const before = Number(stock[i.item_id] ?? 0)
               return (
                 <tr key={i.id} className="border-b border-slate-100 align-top last:border-0">
-                  <td className="px-3 py-2.5 font-medium text-slate-900">{i.name} <span className="font-normal text-slate-400">({i.unit})</span></td>
+                  <td className="px-3 py-2.5 font-medium text-slate-900">{i.name} <span className="font-normal text-slate-400">({i.unit})</span>{bahanInfo(i) && <span className="block text-xs font-normal text-slate-500">{bahanInfo(i)}</span>}</td>
                   <td className="px-3 py-2.5 text-right">{formatQty(i.quantity)}</td>
                   <td className="px-3 py-2.5 text-right">{formatQty(i.quantity_received)}</td>
                   <td className="px-3 py-2.5 text-right">{formatQty(Math.max(0, i.remaining))}</td>
