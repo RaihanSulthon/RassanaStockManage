@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
-/** UR (User Request): Operation1 (lapangan) -> Logistic (gudang induk). User lapangan bisa memantau progresnya. */
+/** UR (User Request): Kitchen/User (lapangan) -> Logistic (gudang induk). Operation1 bisa memantau progresnya. */
 class UserRequestController extends Controller
 {
     use PresentsDocuments;
@@ -36,10 +36,10 @@ class UserRequestController extends Controller
             ->withCount('items');
 
         match (true) {
-            $actor->hasRole(Role::Operation1) => $query->whereIn('field_id', $actor->assignedLocationIds()),
+            $actor->hasRole(Role::User) => $query->whereIn('field_id', $actor->assignedLocationIds()),
             $actor->hasRole(Role::Logistic) => $query->whereIn('warehouse_id', $actor->assignedLocationIds())
                 ->where('status', '!=', RequestStatus::Draft->value),
-            $actor->hasRole(Role::User) => $query->whereIn('field_id', $actor->assignedLocationIds())
+            $actor->hasRole(Role::Operation1) => $query->whereIn('field_id', $actor->assignedLocationIds())
                 ->where('status', '!=', RequestStatus::Draft->value),
             default => $query->where('status', '!=', RequestStatus::Draft->value),
         };
@@ -179,7 +179,7 @@ class UserRequestController extends Controller
         return $data;
     }
 
-    /** Lapangan tempat Operation1 ditugaskan (otomatis jika hanya satu). */
+    /** Lapangan tempat Kitchen/User ditugaskan (otomatis jika hanya satu). */
     private function field(User $actor, ?int $fieldId): Location
     {
         $fields = Location::whereIn('id', $actor->assignedLocationIds())

@@ -8,12 +8,13 @@ import { useApi } from '../lib/hooks'
 // Ringkasan tugas tiap role
 const GUIDE = {
   user: [
+    'Buat permintaan barang (UR) untuk lapangan, lalu kirim ke Logistic gudang.',
     'Saat kiriman dari gudang sampai, hitung barangnya lalu catat jumlah yang diterima di menu Penerimaan Barang.',
     'Catat pemakaian barang & bahan setiap hari di menu Pemakaian Harian.',
     'Pantau stok lapangan harian di menu Stok Lapangan.',
   ],
   operation1: [
-    'Buat permintaan barang (UR) untuk lapangan, lalu kirim ke Logistic gudang.',
+    'Pantau status permintaan barang (UR) dari Kitchen di menu Status Permintaan (UR).',
     'Saat kiriman dari gudang sampai, hitung barangnya lalu catat jumlah yang diterima di menu Penerimaan Barang.',
     'Catat pemakaian barang & bahan setiap hari di menu Pemakaian Harian.',
     'Pantau stok lapangan di menu Stok Lapangan.',

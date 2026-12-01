@@ -23,9 +23,9 @@ const toPayload = (f) => ({
 })
 
 // Lewat PR (barang dipesan ke vendor dulu) atau langsung dari stok gudang.
-const STEPS_PR = ['Operation membuat UR', 'Logistic mengevaluasi', 'Dibuatkan PR', 'Dipesan ke vendor', 'Barang sampai di gudang', 'Dikirim ke lapangan', 'Diterima lapangan']
+const STEPS_PR = ['Kitchen membuat UR', 'Logistic mengevaluasi', 'Dibuatkan PR', 'Dipesan ke vendor', 'Barang sampai di gudang', 'Dikirim ke lapangan', 'Diterima lapangan']
 const STEP_PR = { draft: 0, submitted: 1, processing: 3, ordered: 4, arrived_partial: 4, arrived: 5, shipping: 6, discrepancy: 6, done: 7 }
-const STEPS_DIRECT = ['Operation membuat UR', 'Logistic mengevaluasi', 'Dikirim ke lapangan', 'Diterima lapangan']
+const STEPS_DIRECT = ['Kitchen membuat UR', 'Logistic mengevaluasi', 'Dikirim ke lapangan', 'Diterima lapangan']
 const STEP_DIRECT = { draft: 0, submitted: 1, shipping: 3, discrepancy: 3, done: 4 }
 
 const PROGRESS_NOTE = {

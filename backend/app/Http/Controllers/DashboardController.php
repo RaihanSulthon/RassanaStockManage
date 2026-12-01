@@ -35,7 +35,7 @@ class DashboardController extends Controller
                 $tasks[] = ['label' => 'Pemakaian hari ini', 'count' => Usage::whereIn('location_id', $mine)->whereDate('usage_date', today())->whereNull('cancelled_at')->count(), 'url' => '/usage', 'info' => true];
                 $tasks[] = ['label' => 'Kiriman gudang perlu dicatat penerimaannya', 'count' => Transfer::whereIn('to_location_id', $mine)->where('status', TransferStatus::Sent->value)->count(), 'url' => '/transfers?status=sent'];
                 $tasks[] = ['label' => 'Barang susulan ditunggu', 'count' => Transfer::whereIn('to_location_id', $mine)->whereHas('items', fn ($q) => $q->where('shortage_status', 'in_transit'))->count(), 'url' => '/transfers?status=discrepancy'];
-                if ($u->role === Role::Operation1) {
+                if ($u->role === Role::User) {
                     $tasks[] = ['label' => 'UR masih draft', 'count' => UserRequest::whereIn('field_id', $mine)->where('status', RequestStatus::Draft->value)->count(), 'url' => '/ur?status=draft'];
                 }
                 break;

@@ -4,8 +4,8 @@ namespace App\Enums;
 
 /**
  * Pembagian tugas:
- *  - User (orang lapangan/dapur) : terima barang dari gudang, pemakaian harian, stok lapangannya.
- *  - Operation1 (lapangan)       : buat UR, terima barang dari gudang, pemakaian harian, stok lapangan yang ditugaskan.
+ *  - User / Kitchen (dapur)      : buat UR, terima barang dari gudang, pemakaian harian, stok lapangannya.
+ *  - Operation1 (lapangan)       : pantau UR, terima barang dari gudang, pemakaian harian, stok lapangan yang ditugaskan.
  *  - Logistic (gudang)           : master barang (tanpa harga), evaluasi UR, PR, terima barang vendor,
  *                                  kirim ke lapangan, tindak lanjut selisih kiriman, stok gudang yang ditugaskan.
  *  - Purchasing                  : validasi PR, PO + harga, harga barang, vendor.

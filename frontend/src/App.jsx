@@ -92,12 +92,12 @@ function App() {
             <Route path="/receipts/:id" element={<ReceiptDetail />} />
           </Route>
 
-          {/* UR: dibuat Operation1, dievaluasi Logistic, dipantau Kitchen (USER) & role lain. */}
+          {/* UR: dibuat Kitchen (USER), dievaluasi Logistic, dipantau Operation1 & role lain. */}
           <Route element={<ProtectedRoute roles={[USER, OPERATION1, LOGISTIC, ADMIN, PURCHASING, FINANCE]} />}>
             <Route path="/ur" element={<UrList />} />
             <Route path="/ur/:id" element={<UrDetail />} />
           </Route>
-          <Route element={<ProtectedRoute roles={[OPERATION1]} redirectTo="/ur" />}>
+          <Route element={<ProtectedRoute roles={[USER]} redirectTo="/ur" />}>
             <Route path="/ur/new" element={<UrDetail />} />
           </Route>
 

@@ -15,7 +15,7 @@ const MENU = {
     ['/fields', 'Stok Lapangan'],
     ['/transfers', 'Penerimaan Barang'],
     ['/usage', 'Pemakaian Harian'],
-    ['/ur', 'Status Permintaan (UR)'],
+    ['/ur', 'User Request (UR)'],
   ],
   operation1: [
     ['/', 'Dashboard'],
@@ -23,7 +23,7 @@ const MENU = {
     ['/fields', 'Stok Lapangan'],
     ['/transfers', 'Penerimaan Barang'],
     ['/usage', 'Pemakaian Harian'],
-    ['/ur', 'User Request (UR)'],
+    ['/ur', 'Status Permintaan (UR)'],
   ],
   logistic: [
     ['/', 'Dashboard'],

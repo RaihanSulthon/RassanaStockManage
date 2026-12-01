@@ -8,8 +8,8 @@ import { isFieldRole } from '../../lib/roles'
 
 export default function UrList() {
   const { user } = useAuth()
-  const isOp = user.role === 'operation1' // pembuat UR
-  const isField = isFieldRole(user.role) // Operation1 & User: pantau progres, PR tidak bisa dibuka
+  const isOp = user.role === 'user' // pembuat UR (Kitchen)
+  const isField = isFieldRole(user.role) // Kitchen & Operation1: PR tidak bisa dibuka
 
   return (
     <DocList
@@ -18,7 +18,7 @@ export default function UrList() {
         isOp
           ? 'Permintaan barang dari lapangan ke Logistic gudang. Status berubah otomatis sampai barang diterima lapangan.'
           : isField
-            ? 'Pantau permintaan barang lapangan Anda: sudah dipesan, sudah sampai di gudang, atau sedang dikirim.'
+            ? 'Pantau permintaan barang dari Kitchen di lapangan Anda: sudah dipesan, sudah sampai di gudang, atau sedang dikirim.'
             : 'Permintaan barang dari lapangan. Evaluasi lalu kirim dari stok gudang atau buatkan PR.'
       }
       endpoint="/user-requests"
