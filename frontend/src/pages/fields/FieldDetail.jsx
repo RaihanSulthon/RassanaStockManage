@@ -9,6 +9,7 @@ import { errorMessage } from '../../lib/format'
 import { useApi } from '../../lib/hooks'
 import { isFieldRole, isPrivileged } from '../../lib/roles'
 import { toast } from '../../lib/toast'
+import ForceDeleteModal from '../warehouses/ForceDeleteModal'
 import LocationFormModal from '../warehouses/LocationFormModal'
 
 /**
@@ -28,6 +29,7 @@ export default function FieldDetail() {
   const { data, loading, error, reload } = useApi('/locations', { all: 1 })
   const all = useMemo(() => data?.data || [], [data])
   const [editing, setEditing] = useState(false)
+  const [forceDeleting, setForceDeleting] = useState(false)
   const [pageError, setPageError] = useState('')
 
   const field = all.find((l) => l.id === Number(fieldId) && l.type === 'field' && (!warehouseId || l.parent_id === Number(warehouseId)))
@@ -85,6 +87,10 @@ export default function FieldDetail() {
               <Icon name="trash" className="h-4 w-4" />
               Hapus Lapangan
             </Button>
+            <Button size="sm" variant="dangerSolid" onClick={() => setForceDeleting(true)} title="Hapus lapangan beserta semua stok, UR, pengiriman, dan pemakaiannya">
+              <Icon name="trash" className="h-4 w-4" />
+              Hapus Paksa
+            </Button>
           </>
         )}
       </PageHeader>
@@ -106,6 +112,17 @@ export default function FieldDetail() {
             if (warehouseId && saved?.parent_id && saved.parent_id !== Number(warehouseId)) {
               navigate(`/warehouses/${saved.parent_id}/fields/${saved.id}`, { replace: true })
             }
+          }}
+        />
+      )}
+
+      {forceDeleting && (
+        <ForceDeleteModal
+          location={field}
+          onClose={() => setForceDeleting(false)}
+          onDeleted={() => {
+            toast(`Lapangan "${field.name}" dan semua datanya dihapus.`)
+            navigate(`/warehouses/${field.parent_id}?tab=lapangan`)
           }}
         />
       )}

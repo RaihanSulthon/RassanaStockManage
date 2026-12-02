@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Enums\LocationType;
 use App\Models\Location;
+use App\Services\LocationPurger;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -72,6 +74,35 @@ class LocationController extends Controller
         $location->delete();
 
         return response()->json(['message' => 'Lokasi dihapus.']);
+    }
+
+    /** Ringkasan data yang akan ikut terhapus bila lokasi ini dihapus paksa. */
+    public function forceDestroyPreview(Location $location, LocationPurger $purger): JsonResponse
+    {
+        return response()->json(['data' => $purger->summary($location)]);
+    }
+
+    /**
+     * Hapus paksa (khusus Admin): lokasi beserta semua stok, dokumen, dan riwayatnya.
+     * Harus dikonfirmasi dengan mengetik nama lokasi persis.
+     */
+    public function forceDestroy(Request $request, Location $location, LocationPurger $purger): JsonResponse
+    {
+        $request->validate(['confirm_name' => ['required', 'string']], ['confirm_name.required' => 'Ketik nama lokasi untuk konfirmasi.']);
+        if (trim($request->input('confirm_name')) !== $location->name) {
+            throw ValidationException::withMessages(['confirm_name' => ['Nama yang diketik tidak sama dengan nama lokasi.']]);
+        }
+
+        try {
+            $purger->purge($location);
+        } catch (QueryException $e) {
+            report($e);
+            throw ValidationException::withMessages([
+                'location' => ['Hapus paksa gagal karena masih ada data lain yang terhubung. Tidak ada data yang dihapus.'],
+            ]);
+        }
+
+        return response()->json(['message' => 'Lokasi dan semua datanya dihapus.']);
     }
 
     private function validated(Request $request, ?Location $location = null): array

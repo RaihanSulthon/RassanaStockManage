@@ -10,6 +10,7 @@ import { useApi } from '../../lib/hooks'
 import { canManageWarehouse, isPrivileged } from '../../lib/roles'
 import { toast } from '../../lib/toast'
 import FieldsTab from './FieldsTab'
+import ForceDeleteModal from './ForceDeleteModal'
 import ItemsTab from './ItemsTab'
 import LocationFormModal from './LocationFormModal'
 import VendorsTab from './VendorsTab'
@@ -31,6 +32,7 @@ export default function WarehouseDetail() {
   const { data, loading, error, reload } = useApi('/locations', { all: 1 })
   const all = useMemo(() => data?.data || [], [data])
   const [editing, setEditing] = useState(false)
+  const [forceDeleting, setForceDeleting] = useState(false)
   const [pageError, setPageError] = useState('')
 
   const warehouse = all.find((l) => l.id === Number(id) && l.type === 'warehouse')
@@ -103,6 +105,10 @@ export default function WarehouseDetail() {
               <Icon name="trash" className="h-4 w-4" />
               Hapus Gudang
             </Button>
+            <Button size="sm" variant="dangerSolid" onClick={() => setForceDeleting(true)} title="Hapus gudang beserta semua lapangan, barang, stok, dan dokumennya">
+              <Icon name="trash" className="h-4 w-4" />
+              Hapus Paksa
+            </Button>
           </>
         )}
       </PageHeader>
@@ -124,6 +130,17 @@ export default function WarehouseDetail() {
           onSaved={() => {
             setEditing(false)
             reload()
+          }}
+        />
+      )}
+
+      {forceDeleting && (
+        <ForceDeleteModal
+          location={warehouse}
+          onClose={() => setForceDeleting(false)}
+          onDeleted={() => {
+            toast(`Gudang "${warehouse.name}" dan semua datanya dihapus.`)
+            navigate('/warehouses')
           }}
         />
       )}

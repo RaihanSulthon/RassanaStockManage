@@ -42,6 +42,8 @@ Route::middleware('auth:sanctum')->group(function () {
     // Gudang & lapangan: hanya Admin.
     Route::middleware('role:admin')->group(function () {
         Route::apiResource('locations', LocationController::class)->only(['store', 'update', 'destroy']);
+        Route::get('/locations/{location}/force-delete', [LocationController::class, 'forceDestroyPreview']);
+        Route::delete('/locations/{location}/force', [LocationController::class, 'forceDestroy']);
     });
 
     // Barang per gudang: Admin, Purchasing, Finance, dan Logistic (gudangnya sendiri, tanpa harga).
@@ -96,6 +98,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/payments/{payment}', [PaymentController::class, 'update']);
     Route::delete('/payments/{payment}', [PaymentController::class, 'destroy']);
     Route::post('/payments/{payment}/pay', [PaymentController::class, 'pay']);
+    Route::get('/payments/{payment}/bank-defaults', [PaymentController::class, 'bankDefaults']);
     Route::get('/payments/{payment}/export/{format}', [PaymentController::class, 'export']);
 
     // ---------- Penerimaan vendor di gudang (rekap) ----------

@@ -378,6 +378,8 @@ function logDetail(l) {
   if (d.note) lines.push(`Catatan: ${d.note}`)
   if (d.receipt) lines.push(`${d.receipt} · Surat jalan ${d.delivery_note}`)
   if (d.invoice) lines.push(`Tagihan ${d.invoice}${d.method ? ` · ${d.method}` : ''}`)
+  if (d.from_account) lines.push(`Dari rekening ${d.from_account}`)
+  if (d.to_account) lines.push(`Ke rekening ${d.to_account}`)
   if (d.pr) lines.push(`→ ${d.pr}`)
   if (d.po) lines.push(`→ ${d.po}`)
   if (d.transfer) lines.push(`→ ${d.transfer}`)

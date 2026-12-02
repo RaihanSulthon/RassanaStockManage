@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Icon } from '../../components/icons'
 import { Alert, Button, Card, ExportButtons, Field, Modal, StatusBadge, Table, inputClass } from '../../components/ui'
 import api from '../../lib/api'
@@ -71,7 +71,18 @@ export default function PaymentSection({ po, onChanged }) {
           { label: 'Tgl tagihan', render: (p) => formatDate(p.invoice_date) },
           { label: 'Nominal', className: 'text-right', render: (p) => formatMoney(p.invoice_amount) },
           { label: 'Status', render: (p) => <StatusBadge status={p.status} label={p.status_label} /> },
-          { label: 'Dibayar', render: (p) => (p.paid_date ? `${formatDate(p.paid_date)} · ${p.method_label}${p.reference_number ? ` · ${p.reference_number}` : ''}` : '-') },
+          {
+            label: 'Dibayar',
+            render: (p) =>
+              p.paid_date ? (
+                <div>
+                  <div className="whitespace-nowrap">{formatDate(p.paid_date)} · {p.method_label}{p.reference_number ? ` · ${p.reference_number}` : ''}</div>
+                  <BankAccounts payment={p} />
+                </div>
+              ) : (
+                '-'
+              ),
+          },
           {
             label: '',
             className: 'text-right whitespace-nowrap',
@@ -104,12 +115,46 @@ export default function PaymentSection({ po, onChanged }) {
   )
 }
 
+/** Rekening sumber → tujuan dari pembayaran transfer bank (kosong bila bukan transfer / data lama). */
+export function BankAccounts({ payment: p, className = '' }) {
+  if (!p.source_account_number && !p.destination_account_number) return null
+  return (
+    <dl className={`mt-1 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs text-slate-500 ${className}`}>
+      {p.source_account_number && (
+        <>
+          <dt>Dari</dt>
+          <dd className="text-slate-700">
+            {p.source_bank} <span className="font-medium tabular-nums">{p.source_account_number}</span>
+          </dd>
+        </>
+      )}
+      {p.destination_account_number && (
+        <>
+          <dt>Ke</dt>
+          <dd className="text-slate-700">
+            {p.destination_bank} <span className="font-medium tabular-nums">{p.destination_account_number}</span>
+            {p.destination_account_name && <span className="block">a.n. {p.destination_account_name}</span>}
+          </dd>
+        </>
+      )}
+    </dl>
+  )
+}
+
+const BANK_KEYS = ['source_bank', 'source_account_number', 'destination_bank', 'destination_account_number', 'destination_account_name']
+
 function PaymentModal({ po, modal, onClose, onDone }) {
   const p = modal.payment
   const paying = modal.mode === 'pay'
   const [form, setForm] = useState(
     paying
-      ? { method: 'transfer', paid_date: todayISO(), reference_number: '', note: p.note || '' }
+      ? {
+          method: 'transfer',
+          paid_date: todayISO(),
+          reference_number: '',
+          ...Object.fromEntries(BANK_KEYS.map((k) => [k, ''])),
+          note: p.note || '',
+        }
       : {
           invoice_number: p?.invoice_number || '',
           invoice_date: p?.invoice_date || todayISO(),
@@ -121,8 +166,31 @@ function PaymentModal({ po, modal, onClose, onDone }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
+  // Isi otomatis rekening dari transfer sebelumnya (sumber: perusahaan, tujuan: vendor PO ini). Isian user tidak ditimpa.
+  useEffect(() => {
+    if (!paying) return
+    let cancelled = false
+    api
+      .get(`/payments/${p.id}/bank-defaults`)
+      .then((res) => {
+        if (cancelled) return
+        const d = res.data?.data || {}
+        setForm((f) => ({ ...f, ...Object.fromEntries(BANK_KEYS.filter((k) => d[k] && !f[k]).map((k) => [k, d[k]])) }))
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [paying, p?.id])
+
+  const set = (k) => (ev) => setForm((f) => ({ ...f, [k]: ev.target.value }))
+  const isTransfer = paying && form.method === 'transfer'
+
   const submit = async () => {
-    if (paying && !window.confirm(`Lakukan pembayaran ${formatMoney(p.invoice_amount)} untuk tagihan ${p.invoice_number}?`)) return
+    const toText = isTransfer && form.destination_account_number
+      ? `\nKe: ${form.destination_bank} ${form.destination_account_number}${form.destination_account_name ? ` a.n. ${form.destination_account_name}` : ''}`
+      : ''
+    if (paying && !window.confirm(`Lakukan pembayaran ${formatMoney(p.invoice_amount)} untuk tagihan ${p.invoice_number}?${toText}`)) return
     setBusy(true)
     setErrors({})
     setError('')
@@ -159,6 +227,35 @@ function PaymentModal({ po, modal, onClose, onDone }) {
             <Field label="Tanggal bayar" error={e('paid_date')}>
               <input type="date" max={todayISO()} value={form.paid_date} onChange={(ev) => setForm({ ...form, paid_date: ev.target.value })} className={inputClass} />
             </Field>
+            {isTransfer && (
+              <>
+                <fieldset className="space-y-3 rounded-xl border border-slate-200 p-4">
+                  <legend className="px-1 text-sm font-semibold text-slate-800">Rekening sumber (perusahaan)</legend>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Nama bank" error={e('source_bank')}>
+                      <input value={form.source_bank} onChange={set('source_bank')} className={inputClass} maxLength={100} placeholder="mis. BCA" />
+                    </Field>
+                    <Field label="No. rekening" error={e('source_account_number')}>
+                      <input value={form.source_account_number} onChange={set('source_account_number')} className={inputClass} maxLength={50} inputMode="numeric" />
+                    </Field>
+                  </div>
+                </fieldset>
+                <fieldset className="space-y-3 rounded-xl border border-slate-200 p-4">
+                  <legend className="px-1 text-sm font-semibold text-slate-800">Rekening tujuan (vendor)</legend>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Nama bank" error={e('destination_bank')}>
+                      <input value={form.destination_bank} onChange={set('destination_bank')} className={inputClass} maxLength={100} placeholder="mis. Mandiri" />
+                    </Field>
+                    <Field label="No. rekening" error={e('destination_account_number')}>
+                      <input value={form.destination_account_number} onChange={set('destination_account_number')} className={inputClass} maxLength={50} inputMode="numeric" />
+                    </Field>
+                  </div>
+                  <Field label="Nama penerima" error={e('destination_account_name')}>
+                    <input value={form.destination_account_name} onChange={set('destination_account_name')} className={inputClass} maxLength={150} placeholder={po.vendor?.name ? `mis. ${po.vendor.name}` : undefined} />
+                  </Field>
+                </fieldset>
+              </>
+            )}
             <Field label="No. referensi (opsional)" error={e('reference_number')}>
               <input value={form.reference_number} onChange={(ev) => setForm({ ...form, reference_number: ev.target.value })} className={inputClass} maxLength={100} />
             </Field>
