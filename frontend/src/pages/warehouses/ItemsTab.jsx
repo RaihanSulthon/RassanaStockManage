@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Icon } from '../../components/icons'
+import { Icon, Spinner } from '../../components/icons'
 import { Alert, Badge, Button, Card, EmptyState, Field, Modal, SearchInput, Segmented, Table, inputClass } from '../../components/ui'
 import { useAuth } from '../../context/AuthContext'
 import api from '../../lib/api'
@@ -9,6 +9,7 @@ import { NATURES, PURPOSES, STORAGES } from '../../lib/items'
 import { canManageWarehouse, isPrivileged } from '../../lib/roles'
 import { toast } from '../../lib/toast'
 import { confirmDialog } from '../../lib/dialog'
+import Combobox from '../../components/Combobox'
 
 const emptyForm = (category) => ({
   category, name: '', brand: '', origin: 'lokal', storage: '', nature: '', purpose: '', unit: '',
@@ -31,6 +32,114 @@ const req = (label) => (
   </>
 )
 
+// Keterangan singkat pilihan di form, supaya mudah dipahami pengguna baru.
+const CATEGORY_OPTIONS = [
+  ['bahan', 'Bahan', 'Bahan baku makanan & minuman, mis. beras, minyak, sayur.', 'leaf'],
+  ['barang', 'Barang', 'Perlengkapan non-bahan, mis. kotak makan, sabun, alat masak.', 'box'],
+]
+const STORAGE_HINTS = { chiller: 'Didinginkan', frozen: 'Dibekukan', dry: 'Kering, suhu ruang', umum: 'Tanpa perlakuan khusus' }
+const PURPOSE_HINTS = { dapur: 'Masak & makanan', housekeeping: 'Kebersihan', laundry: 'Cuci linen & pakaian' }
+const QUICK_UNITS = ['kg', 'gram', 'liter', 'pcs', 'pack', 'dus']
+
+/** Satu bagian form: judul & keterangan di kiri, isian di kanan (bertumpuk di layar kecil). */
+function FormSection({ icon, title, hint, children }) {
+  return (
+    <section className="grid gap-x-8 gap-y-4 border-t border-slate-100 py-6 first:border-t-0 first:pt-1 last:pb-1 md:grid-cols-[12rem_minmax(0,1fr)]">
+      <div>
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+            <Icon name={icon} className="h-4 w-4" strokeWidth={1.9} />
+          </span>
+          <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+        </div>
+        {hint && <p className="mt-2 text-xs leading-relaxed text-slate-500">{hint}</p>}
+      </div>
+      <div className="min-w-0 space-y-4">{children}</div>
+    </section>
+  )
+}
+
+/**
+ * Pilihan berbentuk kartu. options = [[value, label, keterangan?, ikon?]]
+ * Memakai radio asli (disembunyikan) di dalam label, jadi: tombol panah keyboard bekerja,
+ * dan `required` ikut validasi form (pesan "Silakan pilih salah satu." tampil di Field).
+ */
+function ChoiceCards({ name, options, value, onChange, cols = 'sm:grid-cols-2', size = 'md', label, required = false }) {
+  return (
+    <div role="radiogroup" aria-label={label} className={`grid grid-cols-2 gap-2 ${cols}`}>
+      {options.map(([v, l, hint, icon]) => {
+        const on = value === v
+        return (
+          <label
+            key={v}
+            className={`relative flex cursor-pointer items-start gap-3 rounded-xl border text-left transition has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-500 ${
+              size === 'lg' ? 'p-3.5' : 'px-3 py-2.5'
+            } ${
+              on
+                ? 'border-brand-500 bg-brand-50/70 ring-1 ring-brand-500'
+                : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 has-data-invalid:border-red-300 has-data-invalid:bg-red-50/40'
+            }`}
+          >
+            <input type="radio" name={name} value={v} checked={on} required={required} onChange={() => onChange(v)} className="sr-only" />
+            {icon && (
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${on ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                <Icon name={icon} className="h-4.5 w-4.5" strokeWidth={1.9} />
+              </span>
+            )}
+            <span className="min-w-0 flex-1 pr-5">
+              <span className={`block text-sm font-semibold ${on ? 'text-brand-800' : 'text-slate-800'}`}>{l}</span>
+              {hint && <span className={`mt-0.5 block text-xs leading-snug ${on ? 'text-brand-700/80' : 'text-slate-500'}`}>{hint}</span>}
+            </span>
+            <span
+              className={`absolute top-2.5 right-2.5 flex h-4.5 w-4.5 items-center justify-center rounded-full border transition ${
+                on ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 bg-white'
+              }`}
+              aria-hidden="true"
+            >
+              {on && <Icon name="check" className="h-3 w-3" strokeWidth={3} />}
+            </span>
+          </label>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Isian angka dengan awalan/akhiran (mis. "Rp" atau satuan). */
+function AddonInput({ prefix, suffix, className = '', ...props }) {
+  return (
+    <div className="flex items-center overflow-hidden rounded-lg border border-slate-300 bg-white shadow-xs transition focus-within:border-brand-500 focus-within:ring-3 focus-within:ring-brand-500/20 has-data-invalid:border-red-400 has-data-invalid:bg-red-50/40">
+      {prefix && <span className="border-r border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-500 select-none">{prefix}</span>}
+      <input
+        {...props}
+        className={`min-w-0 flex-1 border-0 bg-transparent px-3 py-2 text-sm text-slate-800 shadow-none [appearance:textfield] focus:shadow-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${className}`}
+      />
+      {suffix && <span className="max-w-28 truncate px-3 text-sm text-slate-400 select-none">{suffix}</span>}
+    </div>
+  )
+}
+
+/** Sakelar aktif/nonaktif dengan keterangan. */
+function Switch({ checked, onChange, label, hint }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="flex w-full items-center justify-between gap-4 rounded-xl border border-slate-200 px-4 py-3 text-left transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+    >
+      <span>
+        <span className="block text-sm font-medium text-slate-800">{label}</span>
+        {hint && <span className="mt-0.5 block text-xs text-slate-500">{hint}</span>}
+      </span>
+      <span className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${checked ? 'bg-emerald-500' : 'bg-slate-300'}`}>
+        <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${checked ? 'translate-x-5' : ''}`} />
+      </span>
+    </button>
+  )
+}
+
 /**
  * Barang & bahan milik gudang ini, dengan min/max dan harga acuan khusus gudang ini.
  * Form menyesuaikan jenis: Bahan punya isian tambahan Penyimpanan, Sifat, dan Peruntukan.
@@ -40,6 +149,9 @@ export default function ItemsTab({ warehouse, onChanged }) {
   const { user } = useAuth()
   const canManage = canManageWarehouse(user.role)
   const canPrice = isPrivileged(user.role)
+  // Stok awal hanya diisi Admin/Purchasing/Finance. Logistic menambah barang dengan stok 0;
+  // stok gudang lalu bertambah lewat penerimaan vendor dan berkurang lewat pengiriman ke lapangan.
+  const canSetStock = isPrivileged(user.role)
   const [search, setSearch] = useState('')
   const q = useDebounced(search.trim())
   const [category, setCategory] = useState('')
@@ -96,7 +208,7 @@ export default function ItemsTab({ warehouse, onChanged }) {
     try {
       const payload = { ...Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v === '' ? null : v])), warehouse_id: warehouse.id }
       if (!canPrice) delete payload.price // harga diatur Purchasing/Finance/Admin
-      if (modal.id) delete payload.initial_stock
+      if (modal.id || !canSetStock) delete payload.initial_stock
       if (form.category !== 'bahan') payload.storage = payload.nature = payload.purpose = null
       if (modal.id) await api.put(`/items/${modal.id}`, payload)
       else await api.post('/items', payload)
@@ -149,42 +261,15 @@ export default function ItemsTab({ warehouse, onChanged }) {
     const sib = findSibling(name)
     setForm((f) => ({ ...f, name, ...(sib ? { unit: sib.unit } : {}) }))
   }
-  const uniq = (list) => [...new Map(list.filter(Boolean).map((v) => [norm(v), v])).values()]
 
-  const select = (key, options, placeholder) => (
-    <select value={form[key]} onChange={set(key)} className={inputClass}>
-      <option value="">{placeholder}</option>
-      {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-    </select>
+  const pick = (k) => (v) => setForm((f) => ({ ...f, [k]: v }))
+  const unit = form.unit.trim()
+  const numberInput = (key, props = {}) => (
+    <AddonInput type="number" min="0" step="any" inputMode="decimal" value={form[key]} onChange={set(key)} suffix={unit || undefined} {...props} />
   )
-  const numberInput = (key, placeholder) => (
-    <input type="number" min="0" step="any" value={form[key]} onChange={set(key)} placeholder={placeholder} className={inputClass} />
-  )
-  const unitSuffix = form.unit.trim() ? ` (${form.unit.trim()})` : ''
-
-  // Isian yang urutannya berbeda antara Barang dan Bahan.
-  const quantityField = !modal?.id && (
-    <Field label={req(`Quantity${unitSuffix}`)} error={errors.initial_stock?.[0]}>
-      {numberInput('initial_stock', '0')}
-    </Field>
-  )
-  const priceField = canPrice && (
-    <Field label={req('Harga satuan (Rp)')} error={errors.price?.[0]}>
-      {numberInput('price')}
-    </Field>
-  )
-  const minMax = (
-    <div className="grid grid-cols-2 gap-3">
-      <Field label={req(`Stok minimal${unitSuffix}`)} error={errors.min_stock?.[0]}>{numberInput('min_stock')}</Field>
-      <Field label={req(`Stok maksimal${unitSuffix}`)} error={errors.max_stock?.[0]}>{numberInput('max_stock')}</Field>
-    </div>
-  )
-  const unitField = (
-    <Field label={req('Satuan')} error={errors.unit?.[0]}>
-      <input list="units" value={form.unit} maxLength={30} onChange={set('unit')} disabled={!!sibling} placeholder="kg, liter, pcs..." className={inputClass} />
-    </Field>
-  )
-  const pair = (a, b) => (a && b ? <div className="grid grid-cols-2 gap-3">{a}{b}</div> : a || b)
+  // Peringatan langsung (backend tetap memvalidasi): max harus >= min
+  const minMaxWarning =
+    form.min_stock !== '' && form.max_stock !== '' && Number(form.max_stock) < Number(form.min_stock) ? 'Stok maksimal harus lebih besar atau sama dengan stok minimal.' : ''
 
   return (
     <Card>
@@ -219,7 +304,10 @@ export default function ItemsTab({ warehouse, onChanged }) {
 
       <Alert>{error || pageError}</Alert>
       {canManage && !loading && rows.length === 0 && !filtered ? (
-        <EmptyState icon="box" hint="Quantity (stok saat ini) langsung diisi saat menambahkan barang atau bahan.">
+        <EmptyState
+          icon="box"
+          hint={canSetStock ? 'Quantity (stok saat ini) langsung diisi saat menambahkan barang atau bahan.' : 'Barang baru dimulai dengan stok 0. Stok bertambah saat barang dari vendor diterima.'}
+        >
           Gudang ini belum punya barang atau bahan.{' '}
           <button className="link" onClick={() => open(null)}>Tambah yang pertama</button>.
         </EmptyState>
@@ -287,75 +375,181 @@ export default function ItemsTab({ warehouse, onChanged }) {
       )}
 
       {modal && (
-        <Modal title={`${modal.id ? 'Edit' : 'Tambah'} ${noun} · Gudang ${warehouse.name}`} onClose={() => setModal(null)}>
+        <Modal
+          size="lg"
+          icon={isBahan ? 'leaf' : 'box'}
+          title={`${modal.id ? 'Edit' : 'Tambah'} ${noun}`}
+          subtitle={`Gudang ${warehouse.name}`}
+          onClose={() => setModal(null)}
+          footer={
+            <>
+              <span className="mr-auto text-xs text-slate-500">
+                <span className="text-red-500">*</span> wajib diisi
+              </span>
+              <Button variant="secondary" onClick={() => setModal(null)}>
+                Batal
+              </Button>
+              <Button type="submit" form="item-form" disabled={busy}>
+                {busy ? <Spinner className="h-4 w-4" /> : <Icon name="check" className="h-4 w-4" strokeWidth={2.5} />}
+                {busy ? 'Menyimpan...' : modal.id ? 'Simpan Perubahan' : `Simpan ${noun}`}
+              </Button>
+            </>
+          }
+        >
           <Alert>{errors.general?.[0]}</Alert>
-          <datalist id="units">{UNITS.map((u) => <option key={u} value={u} />)}</datalist>
-          <datalist id="item-names">{uniq(others.filter((i) => i.category === form.category).map((i) => i.name)).map((n) => <option key={n} value={n} />)}</datalist>
-          <datalist id="item-brands">{uniq(['Tanpa merek', ...others.map((i) => i.brand)]).map((b) => <option key={b} value={b} />)}</datalist>
           <form
-            className="space-y-4"
+            id="item-form"
             onSubmit={(e) => {
               e.preventDefault()
               save()
             }}
           >
-            <Field label="Jenis" error={errors.category?.[0]}>
-              <Segmented options={[['bahan', 'Bahan'], ['barang', 'Barang']]} value={form.category} onChange={(v) => setForm({ ...form, category: v })} />
-            </Field>
-
-            <Field label={req(`Nama ${noun.toLowerCase()}`)} error={errors.name?.[0]}>
-              <input autoFocus list="item-names" value={form.name} maxLength={150} onChange={setName} placeholder={isBahan ? 'mis. Beras' : 'mis. Kotak Makan'} className={inputClass} />
-              {sibling && (
-                <p className={`mt-1.5 text-xs ${sibling.category === form.category ? 'text-slate-500' : 'font-medium text-amber-600'}`}>
-                  {sibling.category === form.category
-                    ? `Sudah ada${siblingBrands.length ? ` dengan brand ${siblingBrands.join(', ')}` : ''}. Satuan mengikuti: ${sibling.unit}.`
-                    : `"${sibling.name}" di gudang ini tercatat sebagai ${sibling.category_label}. Ganti Jenis di atas.`}
-                </p>
-              )}
-            </Field>
-
-            <div className="grid grid-cols-2 gap-3">
-              <Field label={req('Nama brand')} error={errors.brand?.[0]}>
-                <input list="item-brands" value={form.brand} maxLength={100} onChange={set('brand')} placeholder='mis. Bango, atau "Tanpa merek"' className={inputClass} />
+            <FormSection icon="box" title="Jenis" hint="Bahan punya isian tambahan: penyimpanan, sifat, dan peruntukan.">
+              <Field error={errors.category?.[0]}>
+                <ChoiceCards name="item-category" label="Jenis" size="lg" options={CATEGORY_OPTIONS} value={form.category} onChange={pick('category')} />
               </Field>
-              <Field label={req('Asal barang')} error={errors.origin?.[0]}>
-                {select('origin', [['lokal', 'Lokal'], ['impor', 'Impor']], 'Pilih asal...')}
-              </Field>
-            </div>
+            </FormSection>
 
-            {isBahan ? (
-              <>
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label={req('Penyimpanan')} error={errors.storage?.[0]}>{select('storage', STORAGES, 'Pilih penyimpanan...')}</Field>
-                  <Field label={req('Sifat bahan')} error={errors.nature?.[0]}>{select('nature', NATURES, 'Pilih sifat...')}</Field>
-                  <Field label={req('Peruntukan')} error={errors.purpose?.[0]}>{select('purpose', PURPOSES, 'Pilih peruntukan...')}</Field>
-                  {unitField}
-                </div>
-                {pair(quantityField, priceField)}
-                {minMax}
-              </>
-            ) : (
-              <>
-                {pair(unitField, quantityField)}
-                {minMax}
-                {priceField}
-              </>
+            <FormSection icon="tag" title="Identitas" hint="Nama yang sama dengan brand berbeda dihitung sebagai satu jenis di laporan.">
+              <Field label={req(`Nama ${noun.toLowerCase()}`)} error={errors.name?.[0]}>
+                <Combobox
+                  autoFocus
+                  required
+                  caption={`${noun} yang sudah ada di gudang ini`}
+                  options={others.filter((i) => i.category === form.category).map((i) => i.name)}
+                  value={form.name}
+                  maxLength={150}
+                  onChange={setName}
+                  placeholder={isBahan ? 'mis. Beras' : 'mis. Kotak Makan'}
+                  className={inputClass}
+                />
+                {sibling && (
+                  <p
+                    className={`mt-2 flex items-start gap-1.5 rounded-lg px-3 py-2 text-xs ${
+                      sibling.category === form.category ? 'bg-sky-50 text-sky-800' : 'bg-amber-50 font-medium text-amber-800'
+                    }`}
+                  >
+                    <Icon name={sibling.category === form.category ? 'info' : 'warning'} className="mt-px h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                    {sibling.category === form.category
+                      ? `Sudah ada${siblingBrands.length ? ` dengan brand ${siblingBrands.join(', ')}` : ''}. Satuan mengikuti: ${sibling.unit}.`
+                      : `"${sibling.name}" di gudang ini tercatat sebagai ${sibling.category_label}. Ganti Jenis di atas.`}
+                  </p>
+                )}
+              </Field>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label={req('Nama brand')} error={errors.brand?.[0]}>
+                  <Combobox
+                    required
+                    caption="Brand yang sudah dipakai"
+                    options={['Tanpa merek', ...others.map((i) => i.brand)]}
+                    value={form.brand}
+                    maxLength={100}
+                    onChange={set('brand')}
+                    placeholder='mis. Bango, atau "Tanpa merek"'
+                    className={inputClass}
+                  />
+                </Field>
+                <Field label={req('Asal barang')} error={errors.origin?.[0]}>
+                  <ChoiceCards name="item-origin" required label="Asal barang" options={[['lokal', 'Lokal'], ['impor', 'Impor']]} value={form.origin} onChange={pick('origin')} />
+                </Field>
+              </div>
+            </FormSection>
+
+            {isBahan && (
+              <FormSection icon="leaf" title="Karakteristik bahan" hint="Dipakai untuk filter dan laporan stok per penyimpanan & peruntukan.">
+                <Field label={req('Penyimpanan')} error={errors.storage?.[0]}>
+                  <ChoiceCards name="item-storage" required label="Penyimpanan" cols="sm:grid-cols-4" options={STORAGES.map(([v, l]) => [v, l, STORAGE_HINTS[v]])} value={form.storage} onChange={pick('storage')} />
+                </Field>
+                <Field label={req('Sifat bahan')} error={errors.nature?.[0]}>
+                  <ChoiceCards name="item-nature" required label="Sifat bahan" cols="grid-cols-3" options={NATURES} value={form.nature} onChange={pick('nature')} />
+                </Field>
+                <Field label={req('Peruntukan')} error={errors.purpose?.[0]}>
+                  <ChoiceCards name="item-purpose" required label="Peruntukan" cols="sm:grid-cols-3" options={PURPOSES.map(([v, l]) => [v, l, PURPOSE_HINTS[v]])} value={form.purpose} onChange={pick('purpose')} />
+                </Field>
+              </FormSection>
             )}
-            {!modal.id ? (
-              <p className="-mt-2 text-xs text-slate-500">Quantity = jumlah yang ada di gudang sekarang (isi 0 bila belum ada). Dicatat sebagai mutasi &quot;Saldo awal&quot;; perubahan berikutnya lewat tab Stok → Ubah Stok.</p>
-            ) : null}
 
-            <Field label="Catatan (opsional)" error={errors.note?.[0]}>
-              <input value={form.note} maxLength={255} onChange={set('note')} className={inputClass} />
-            </Field>
-            <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
-              <input type="checkbox" checked={form.is_active} onChange={set('is_active')} />
-              Aktif (bisa dipilih di dokumen baru)
-            </label>
-            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
-              <Button variant="secondary" onClick={() => setModal(null)}>Batal</Button>
-              <Button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : 'Simpan'}</Button>
-            </div>
+            <FormSection icon="chart" title="Satuan & stok" hint="Stok minimal & maksimal menjadi acuan saat Logistic membuat PR.">
+              <Field label={req('Satuan')} error={errors.unit?.[0]}>
+                <Combobox required caption="Satuan" options={UNITS} value={form.unit} maxLength={30} onChange={set('unit')} disabled={!!sibling} placeholder="kg, liter, pcs..." className={inputClass} />
+                {!sibling && (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs text-slate-400">Sering dipakai:</span>
+                    {QUICK_UNITS.map((u) => (
+                      <button
+                        key={u}
+                        type="button"
+                        onClick={() => pick('unit')(u)}
+                        className={`rounded-full px-2.5 py-0.5 text-xs font-medium transition ${
+                          unit === u ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                        }`}
+                      >
+                        {u}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </Field>
+
+              {!modal.id &&
+                (canSetStock ? (
+                  <Field label={req('Stok saat ini')} error={errors.initial_stock?.[0]}>
+                    {numberInput('initial_stock', { placeholder: '0', required: true })}
+                    <p className="mt-1.5 text-xs text-slate-500">Jumlah yang ada di gudang sekarang (isi 0 bila belum ada). Dicatat sebagai mutasi &quot;Saldo awal&quot;.</p>
+                  </Field>
+                ) : (
+                  <p className="flex items-start gap-2 rounded-lg bg-sky-50 px-3 py-2.5 text-xs leading-relaxed text-sky-800">
+                    <Icon name="info" className="mt-px h-4 w-4 shrink-0" strokeWidth={2} />
+                    Stok awal {noun.toLowerCase()} ini 0. Stok gudang bertambah otomatis saat barang dari vendor diterima, dan berkurang saat dikirim ke lapangan.
+                  </p>
+                ))}
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label={req('Stok minimal')} error={errors.min_stock?.[0]}>
+                  {numberInput('min_stock', { placeholder: '0', required: true })}
+                </Field>
+                <Field label={req('Stok maksimal')} error={errors.max_stock?.[0] || minMaxWarning}>
+                  {numberInput('max_stock', { placeholder: '0', required: true })}
+                </Field>
+              </div>
+            </FormSection>
+
+            {canPrice && (
+              <FormSection icon="wallet" title="Harga" hint="Harga acuan khusus gudang ini. Hanya terlihat oleh Purchasing, Finance, dan Admin.">
+                <Field label={req('Harga satuan')} error={errors.price?.[0]}>
+                  <AddonInput
+                    prefix="Rp"
+                    suffix={unit ? `/ ${unit}` : undefined}
+                    type="number"
+                    min="0"
+                    step="any"
+                    inputMode="decimal"
+                    required
+                    value={form.price}
+                    onChange={set('price')}
+                    placeholder="0"
+                  />
+                  {form.price !== '' && Number(form.price) > 0 && (
+                    <p className="mt-1.5 text-xs text-slate-500">
+                      {formatMoney(form.price)}
+                      {unit ? ` per ${unit}` : ''}
+                    </p>
+                  )}
+                </Field>
+              </FormSection>
+            )}
+
+            <FormSection icon="pencil" title="Status & catatan">
+              <Switch
+                checked={form.is_active}
+                onChange={pick('is_active')}
+                label={form.is_active ? 'Aktif' : 'Nonaktif'}
+                hint={form.is_active ? 'Bisa dipilih di dokumen baru (UR, PR, PO, pengiriman).' : 'Tidak muncul di dokumen baru; data lama tetap tersimpan.'}
+              />
+              <Field label="Catatan (opsional)" error={errors.note?.[0]}>
+                <textarea rows={2} value={form.note} maxLength={255} onChange={set('note')} placeholder="mis. simpan di rak atas" className={`${inputClass} resize-none`} />
+              </Field>
+            </FormSection>
           </form>
         </Modal>
       )}

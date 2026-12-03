@@ -12,7 +12,8 @@ namespace App\Enums;
  *  - Finance                     : approval PO, harga barang, pembayaran ke vendor.
  *  - Admin                       : kelola user & lokasi, lihat semua data.
  *  User & Operation1 tidak bisa melihat stok gudang sama sekali.
- *  Ubah stok gudang: Admin/Purchasing/Finance + Logistic (gudangnya). Stok lapangan hanya bertambah lewat kiriman gudang.
+ *  Ubah stok gudang manual: hanya Admin/Purchasing/Finance. Bagi Logistic, stok gudang berubah otomatis lewat
+ *  penerimaan vendor (+) dan pengiriman ke lapangan (-). Stok lapangan hanya bertambah lewat kiriman gudang.
  */
 enum Role: string
 {
@@ -30,7 +31,7 @@ enum Role: string
             self::Purchasing => 'Purchasing',
             self::Finance => 'Finance',
             self::Logistic => 'Logistic',
-            self::Operation1 => 'Operation1',
+            self::Operation1 => 'Operation',
             self::User => 'Kitchen',
         };
     }

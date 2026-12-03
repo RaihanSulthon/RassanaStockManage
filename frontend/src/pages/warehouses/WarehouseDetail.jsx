@@ -7,7 +7,7 @@ import { useAuth } from '../../context/AuthContext'
 import api from '../../lib/api'
 import { errorMessage } from '../../lib/format'
 import { useApi } from '../../lib/hooks'
-import { canManageWarehouse, isPrivileged } from '../../lib/roles'
+import { isPrivileged } from '../../lib/roles'
 import { toast } from '../../lib/toast'
 import FieldsTab from './FieldsTab'
 import ForceDeleteModal from './ForceDeleteModal'
@@ -19,7 +19,8 @@ import { confirmDialog } from '../../lib/dialog'
 /**
  * Satu gudang: stok gudang ini saja, barang & harga, vendor, dan daftar lapangan.
  * Stok lapangan dibuka lewat tab Lapangan → halaman detail lapangan.
- * Ubah stok gudang: Admin/Purchasing/Finance (semua gudang) dan Logistic (gudang yang ditugaskan).
+ * Ubah stok gudang manual: hanya Admin/Purchasing/Finance. Bagi Logistic, stok gudang berubah otomatis
+ * lewat penerimaan barang vendor (+) dan pengiriman ke lapangan (-).
  * Operation1/User tidak bisa membuka halaman ini.
  */
 export default function WarehouseDetail() {
@@ -125,7 +126,7 @@ export default function WarehouseDetail() {
 
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
 
-      {tab === 'stok' && <StockPanel key={warehouse.id} location={warehouse} canAdjust={canManageWarehouse(user.role)} />}
+      {tab === 'stok' && <StockPanel key={warehouse.id} location={warehouse} canAdjust={privileged} />}
       {tab === 'barang' && <ItemsTab warehouse={warehouse} onChanged={reload} />}
       {tab === 'vendor' && privileged && <VendorsTab warehouse={warehouse} onChanged={reload} />}
       {tab === 'lapangan' && <FieldsTab warehouse={warehouse} fields={fields} canManage={isAdmin} reload={reload} />}
