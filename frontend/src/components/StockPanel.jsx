@@ -7,6 +7,7 @@ import { formatDate, formatDateTime, formatQty, todayISO } from '../lib/format'
 import { useApi } from '../lib/hooks'
 import { PURPOSES, STORAGES } from '../lib/items'
 import { toast } from '../lib/toast'
+import DateInput from './DateInput'
 
 const STATUS = {
   below_min: <Badge tone="red">Di bawah min</Badge>,
@@ -76,11 +77,11 @@ export default function StockPanel({ location, canAdjust = false }) {
           </Field>
           {period === 'custom' ? (
             <>
-              <Field label="Dari"><input type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} className={inputClass} /></Field>
-              <Field label="Sampai"><input type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} className={inputClass} /></Field>
+              <Field label="Dari"><DateInput value={range.from} max={range.to || undefined} onChange={(e) => setRange({ ...range, from: e.target.value })} className={inputClass} /></Field>
+              <Field label="Sampai"><DateInput value={range.to} min={range.from || undefined} onChange={(e) => setRange({ ...range, to: e.target.value })} className={inputClass} /></Field>
             </>
           ) : (
-            <Field label="Tanggal acuan"><input type="date" value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} className={inputClass} /></Field>
+            <Field label="Tanggal acuan"><DateInput value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} className={inputClass} /></Field>
           )}
           <Field label="Jenis">
             <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputClass}>

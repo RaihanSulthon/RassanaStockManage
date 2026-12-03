@@ -12,6 +12,7 @@ import { useDocument } from '../../lib/useDocument'
 import PaymentSection from './PaymentSection'
 import ReceiveModal from './ReceiveModal'
 import { toast } from '../../lib/toast'
+import DateInput from '../../components/DateInput'
 
 const emptyForm = () => ({ vendor_id: '', order_date: todayISO(), expected_date: '', note: '', rows: [newLine()] })
 const toForm = (d) => ({
@@ -184,10 +185,10 @@ export default function PoDetail() {
               )}
             </Field>
             <Field label="Tanggal PO" error={d.errors.order_date?.[0]}>
-              <input type="date" value={form.order_date} disabled={!editable} onChange={(e) => setForm({ ...form, order_date: e.target.value })} className={inputClass} />
+              <DateInput value={form.order_date} disabled={!editable} onChange={(e) => setForm({ ...form, order_date: e.target.value })} className={inputClass} />
             </Field>
             <Field label="Estimasi tiba (opsional)" error={d.errors.expected_date?.[0]}>
-              <input type="date" min={form.order_date} value={form.expected_date} disabled={!editable} onChange={(e) => setForm({ ...form, expected_date: e.target.value })} className={inputClass} />
+              <DateInput min={form.order_date} value={form.expected_date} disabled={!editable} onChange={(e) => setForm({ ...form, expected_date: e.target.value })} className={inputClass} />
             </Field>
             <Field label="Catatan (opsional)">
               <input value={form.note} disabled={!editable} maxLength={1000} onChange={(e) => setForm({ ...form, note: e.target.value })} className={inputClass} />

@@ -9,6 +9,7 @@ import { useApi, useItems, useLocations } from '../../lib/hooks'
 import { bahanInfo } from '../../lib/items'
 import { toast } from '../../lib/toast'
 import { Icon } from '../../components/icons'
+import DateInput from '../../components/DateInput'
 
 export default function TransferDetail() {
   const { id } = useParams()
@@ -90,7 +91,7 @@ function TransferCreate() {
             </select>
           </Field>
           <Field label="Tanggal kirim" error={errors.transfer_date?.[0]}>
-            <input type="date" max={todayISO()} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className={inputClass} />
+            <DateInput max={todayISO()} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className={inputClass} />
           </Field>
           <Field label="Catatan (opsional)">
             <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} className={inputClass} maxLength={1000} />

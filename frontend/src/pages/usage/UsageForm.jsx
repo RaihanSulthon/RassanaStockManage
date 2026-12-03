@@ -8,6 +8,7 @@ import api from '../../lib/api'
 import { daysAgoISO, errorMessage, formatDateLong, formatQty, todayISO } from '../../lib/format'
 import { useApi, useItems } from '../../lib/hooks'
 import { toast } from '../../lib/toast'
+import DateInput from '../../components/DateInput'
 
 const STEPS = ['Isi data pemakaian', 'Periksa & konfirmasi']
 
@@ -140,7 +141,7 @@ export default function UsageForm() {
               </Field>
             )}
             <Field label="Tanggal pemakaian" error={errors.usage_date?.[0]}>
-              <input type="date" min={daysAgoISO(7)} max={todayISO()} value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
+              <DateInput min={daysAgoISO(7)} max={todayISO()} value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
               {date && !errors.usage_date && <p className="mt-1.5 text-xs text-slate-500">{formatDateLong(date)}</p>}
             </Field>
             <Field label="Catatan (opsional)" className={fields.length > 1 ? '' : 'sm:col-span-2'}>

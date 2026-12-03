@@ -8,6 +8,7 @@ import { PERIODS, formatDateTime, formatQty, todayISO } from '../../lib/format'
 import { useApi, useItems } from '../../lib/hooks'
 import { bahanInfo } from '../../lib/items'
 import { useDocument } from '../../lib/useDocument'
+import DateInput from '../../components/DateInput'
 
 const emptyForm = () => ({ warehouse_id: '', period: 'mingguan', needed_date: '', note: '', rows: [newLine()] })
 const toForm = (d) => ({
@@ -120,7 +121,7 @@ export default function PrDetail() {
             </select>
           </Field>
           <Field label="Dibutuhkan tanggal (opsional)" error={d.errors.needed_date?.[0]}>
-            <input type="date" min={todayISO()} value={form.needed_date} disabled={!editable} onChange={(e) => setForm({ ...form, needed_date: e.target.value })} className={inputClass} />
+            <DateInput min={todayISO()} value={form.needed_date} disabled={!editable} onChange={(e) => setForm({ ...form, needed_date: e.target.value })} className={inputClass} />
           </Field>
           <Field label="Catatan (opsional)" className="sm:col-span-2">
             <input value={form.note} disabled={!editable} maxLength={1000} onChange={(e) => setForm({ ...form, note: e.target.value })} className={inputClass} />

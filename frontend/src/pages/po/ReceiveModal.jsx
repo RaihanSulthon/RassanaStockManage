@@ -4,6 +4,7 @@ import api from '../../lib/api'
 import { errorMessage, formatQty, todayISO } from '../../lib/format'
 import { useApi } from '../../lib/hooks'
 import { bahanInfo } from '../../lib/items'
+import DateInput from '../../components/DateInput'
 
 /** Logistic: terima barang & surat jalan dari vendor (bisa bertahap). Jumlah diisi sesuai barang aktual; stok gudang sebelum/sesudah ikut ditampilkan. */
 export default function ReceiveModal({ po, onClose, onDone }) {
@@ -47,7 +48,7 @@ export default function ReceiveModal({ po, onClose, onDone }) {
           <input value={form.delivery_note_number} onChange={(e) => setForm({ ...form, delivery_note_number: e.target.value })} className={inputClass} maxLength={100} />
         </Field>
         <Field label="Tanggal terima" error={errors.received_date?.[0]}>
-          <input type="date" max={todayISO()} value={form.received_date} onChange={(e) => setForm({ ...form, received_date: e.target.value })} className={inputClass} />
+          <DateInput max={todayISO()} value={form.received_date} onChange={(e) => setForm({ ...form, received_date: e.target.value })} className={inputClass} />
         </Field>
         <Field label="Catatan (opsional)">
           <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} className={inputClass} maxLength={1000} />

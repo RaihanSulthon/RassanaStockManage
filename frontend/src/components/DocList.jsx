@@ -4,6 +4,7 @@ import { todayISO } from '../lib/format'
 import { useApi, useDebounced } from '../lib/hooks'
 import { Alert, Card, ExportButtons, PageHeader, Pager, SearchInput, Segmented, Table, selectSmClass } from './ui'
 import { Icon } from './icons'
+import DateInput from './DateInput'
 
 const PERIODS = [
   ['all', 'Semua'],
@@ -98,7 +99,7 @@ export default function DocList({ title, subtitle, endpoint, statuses = [], colu
               {['harian', 'mingguan', 'bulanan'].includes(period) && (
                 <label className="block">
                   <span className="mb-1 block text-xs font-medium text-slate-500">Tanggal acuan</span>
-                  <input type="date" value={ref} max={todayISO()} onChange={reset((e) => setRef(e.target.value || todayISO()))} className={selectSmClass} />
+                  <DateInput value={ref} max={todayISO()} onChange={reset((e) => setRef(e.target.value || todayISO()))} className={selectSmClass} />
                 </label>
               )}
             </>
@@ -107,11 +108,11 @@ export default function DocList({ title, subtitle, endpoint, statuses = [], colu
             <>
               <label className="block">
                 <span className="mb-1 block text-xs font-medium text-slate-500">Dari</span>
-                <input type="date" value={custom.from} onChange={reset((e) => setCustom({ ...custom, from: e.target.value }))} className={selectSmClass} />
+                <DateInput value={custom.from} max={custom.to || undefined} onChange={reset((e) => setCustom({ ...custom, from: e.target.value }))} className={selectSmClass} />
               </label>
               <label className="block">
                 <span className="mb-1 block text-xs font-medium text-slate-500">Sampai</span>
-                <input type="date" value={custom.to} onChange={reset((e) => setCustom({ ...custom, to: e.target.value }))} className={selectSmClass} />
+                <DateInput value={custom.to} min={custom.from || undefined} onChange={reset((e) => setCustom({ ...custom, to: e.target.value }))} className={selectSmClass} />
               </label>
             </>
           )}

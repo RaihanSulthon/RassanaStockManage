@@ -5,6 +5,7 @@ import { Alert, Badge, Button, Card, EmptyState, Field, LinkButton, PageHeader, 
 import { useAuth } from '../../context/AuthContext'
 import { downloadFile, errorMessage, formatDate, formatDateTime, formatQty, todayISO } from '../../lib/format'
 import { useApi, useLocations } from '../../lib/hooks'
+import DateInput from '../../components/DateInput'
 
 /** Senin–Minggu dari minggu yang memuat tanggal ini (sama dengan backend). */
 function weekRange(iso) {
@@ -52,7 +53,7 @@ function PrintPanel({ period, setPeriod, date, setDate, locationId, setLocationI
         </Field>
         <Field label={period === 'mingguan' ? 'Tanggal dalam minggu' : 'Tanggal'}>
           <div className="flex items-center gap-2">
-            <input type="date" value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} className={inputClass} />
+            <DateInput value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} className={inputClass} />
             {date && (
               <Button variant="secondary" onClick={() => setDate('')} title="Tampilkan semua tanggal">
                 Semua tanggal

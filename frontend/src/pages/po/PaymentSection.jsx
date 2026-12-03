@@ -4,6 +4,7 @@ import { Alert, Button, Card, ExportButtons, Field, Modal, StatusBadge, Table, i
 import api from '../../lib/api'
 import { errorMessage, formatDate, formatMoney, todayISO } from '../../lib/format'
 import { toast } from '../../lib/toast'
+import DateInput from '../../components/DateInput'
 
 const METHODS = { transfer: 'Transfer Bank', tunai: 'Tunai', lainnya: 'Lainnya' }
 
@@ -225,7 +226,7 @@ function PaymentModal({ po, modal, onClose, onDone }) {
               </select>
             </Field>
             <Field label="Tanggal bayar" error={e('paid_date')}>
-              <input type="date" max={todayISO()} value={form.paid_date} onChange={(ev) => setForm({ ...form, paid_date: ev.target.value })} className={inputClass} />
+              <DateInput max={todayISO()} value={form.paid_date} onChange={(ev) => setForm({ ...form, paid_date: ev.target.value })} className={inputClass} />
             </Field>
             {isTransfer && (
               <>
@@ -266,7 +267,7 @@ function PaymentModal({ po, modal, onClose, onDone }) {
               <input value={form.invoice_number} onChange={(ev) => setForm({ ...form, invoice_number: ev.target.value })} className={inputClass} maxLength={100} />
             </Field>
             <Field label="Tanggal tagihan" error={e('invoice_date')}>
-              <input type="date" max={todayISO()} value={form.invoice_date} onChange={(ev) => setForm({ ...form, invoice_date: ev.target.value })} className={inputClass} />
+              <DateInput max={todayISO()} value={form.invoice_date} onChange={(ev) => setForm({ ...form, invoice_date: ev.target.value })} className={inputClass} />
             </Field>
             <Field label="Nominal tagihan (Rp)" error={e('invoice_amount')}>
               <input type="number" min="0" step="any" value={form.invoice_amount} onChange={(ev) => setForm({ ...form, invoice_amount: ev.target.value })} className={inputClass} />
