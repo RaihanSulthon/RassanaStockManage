@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { STATUS_STYLES, downloadFile, errorMessage, formatDateTime, initials } from '../lib/format'
+import { validityMessage } from '../lib/validation'
 import { Icon, Spinner } from './icons'
 
 export function Card({ children, className = '' }) {
@@ -114,15 +115,35 @@ export function Alert({ kind = 'error', children }) {
   )
 }
 
+/**
+ * Label + isian + pesan error.
+ * error: pesan dari server (422). Selain itu, validasi bawaan form (required, minLength, type="email",
+ * min/max, dll.) otomatis ditampilkan di sini dalam bahasa Indonesia, menggantikan gelembung browser,
+ * dan ikut diperbarui saat pengguna mengetik (lihat lib/validation.js & ValidationHost).
+ */
 export function Field({ label, error, children, className = '' }) {
+  const [clientError, setClientError] = useState('')
+  const recheck = (e) => {
+    if (clientError && e.target.validity) setClientError(validityMessage(e.target))
+  }
+  const shown = clientError || error
   return (
-    <div className={className}>
-      {label && <label className="mb-1.5 block text-sm font-medium text-slate-700">{label}</label>}
+    <div
+      className={className}
+      data-field=""
+      onInvalidCapture={(e) => {
+        e.preventDefault()
+        setClientError(validityMessage(e.target))
+      }}
+      onInputCapture={recheck}
+      onChangeCapture={recheck}
+    >
+      {label && <label className={`mb-1.5 block text-sm font-medium transition-colors ${shown ? 'text-red-700' : 'text-slate-700'}`}>{label}</label>}
       {children}
-      {error && (
-        <p className="mt-1.5 flex items-start gap-1 text-xs font-medium text-red-600">
+      {shown && (
+        <p className="mt-1.5 flex animate-fade-in items-start gap-1.5 text-xs font-medium text-red-600" role={clientError ? 'alert' : undefined}>
           <Icon name="error" className="mt-px h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-          {error}
+          {shown}
         </p>
       )}
     </div>

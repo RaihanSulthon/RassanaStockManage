@@ -260,3 +260,21 @@
     text-decoration: underline;
   }
 }
+
+/*
+ * Kolom yang gagal validasi (ditandai ValidationHost). Sengaja di luar @layer supaya menang
+ * atas utilitas border Tailwind; tanda hilang otomatis begitu isiannya diperbaiki.
+ */
+[data-invalid]:is(input, select, textarea) {
+  border-color: var(--color-red-400);
+  background-color: color-mix(in oklab, var(--color-red-50) 60%, #fff);
+}
+[data-invalid]:is(input, select, textarea):focus {
+  border-color: var(--color-red-500);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-red-500) 18%, transparent);
+}
+input[type="checkbox"][data-invalid],
+input[type="radio"][data-invalid] {
+  outline: 2px solid var(--color-red-400);
+  outline-offset: 2px;
+}
