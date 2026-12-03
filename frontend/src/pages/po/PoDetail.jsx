@@ -82,6 +82,10 @@ export default function PoDetail() {
   const can = doc?.can || {}
   const prices = isNew || can.view_prices
   const editable = isNew || (can.update && editing)
+  // Barang & jumlah dari PR hanya boleh diubah Finance; Finance tidak mengubah vendor/tanggal/harga barang lama.
+  const linesEditable = editable && !isNew && !!can.update_lines
+  const headerEditable = editable && !linesEditable
+  const priceEditable = (r) => editable && (!linesEditable || !docLine(r.item_id))
   const busy = d.busy !== ''
   const total = form.rows.reduce((s, r) => s + (Number(r.quantity) || 0) * (Number(r.unit_price) || 0), 0)
   const docLine = (itemId) => doc?.items?.find((i) => i.item_id === Number(itemId))
@@ -105,7 +109,7 @@ export default function PoDetail() {
             label: 'Harga satuan',
             className: 'w-40',
             render: (r, i) =>
-              editable ? (
+              priceEditable(r) ? (
                 <>
                   <input type="number" min="0" step="any" value={r.unit_price ?? ''} onChange={(e) => setForm((f) => ({ ...f, rows: f.rows.map((x) => (x.key === r.key ? { ...x, unit_price: e.target.value } : x)) }))} className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm shadow-xs" placeholder="0" />
                   {d.errors[`items.${i}.unit_price`] && <p className="mt-1 text-xs text-red-600">{d.errors[`items.${i}.unit_price`][0]}</p>}
@@ -172,7 +176,7 @@ export default function PoDetail() {
         {(isNew || editing || prices) && (
           <div className="mb-5 grid gap-4 sm:grid-cols-4">
             <Field label="Vendor" error={d.errors.vendor_id?.[0]}>
-              <select value={form.vendor_id} disabled={!editable} onChange={(e) => setForm({ ...form, vendor_id: e.target.value })} className={inputClass}>
+              <select value={form.vendor_id} disabled={!headerEditable} onChange={(e) => setForm({ ...form, vendor_id: e.target.value })} className={inputClass}>
                 <option value="">— Pilih vendor —</option>
                 {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
                 {doc?.vendor && !vendors.some((v) => v.id === doc.vendor.id) && <option value={doc.vendor.id}>{doc.vendor.name}</option>}
@@ -184,23 +188,29 @@ export default function PoDetail() {
               )}
             </Field>
             <Field label="Tanggal PO" error={d.errors.order_date?.[0]}>
-              <input type="date" value={form.order_date} disabled={!editable} onChange={(e) => setForm({ ...form, order_date: e.target.value })} className={inputClass} />
+              <input type="date" value={form.order_date} disabled={!headerEditable} onChange={(e) => setForm({ ...form, order_date: e.target.value })} className={inputClass} />
             </Field>
             <Field label="Estimasi tiba (opsional)" error={d.errors.expected_date?.[0]}>
-              <input type="date" min={form.order_date} value={form.expected_date} disabled={!editable} onChange={(e) => setForm({ ...form, expected_date: e.target.value })} className={inputClass} />
+              <input type="date" min={form.order_date} value={form.expected_date} disabled={!headerEditable} onChange={(e) => setForm({ ...form, expected_date: e.target.value })} className={inputClass} />
             </Field>
             <Field label="Catatan (opsional)">
-              <input value={form.note} disabled={!editable} maxLength={1000} onChange={(e) => setForm({ ...form, note: e.target.value })} className={inputClass} />
+              <input value={form.note} disabled={!headerEditable} maxLength={1000} onChange={(e) => setForm({ ...form, note: e.target.value })} className={inputClass} />
             </Field>
           </div>
         )}
         {d.errors.purchase_requisition_id && <Alert>{d.errors.purchase_requisition_id[0]}</Alert>}
+        {editable && (linesEditable ? (
+          <Alert kind="info">Anda dapat mengubah, menambah, atau menghapus barang dan jumlah. Harga barang yang sudah ada tetap harga dari Purchasing; isi harga untuk barang baru.</Alert>
+        ) : (
+          <Alert kind="info">Jenis barang dan jumlah mengikuti PR dan tidak dapat diubah. Perubahan barang/jumlah hanya dapat dilakukan oleh Finance saat approval PO.</Alert>
+        ))}
 
         <LineItemsEditor
           items={items}
           rows={form.rows}
           setRows={(fn) => setForm((f) => ({ ...f, rows: typeof fn === 'function' ? fn(f.rows) : fn }))}
           editable={editable}
+          lockItems={!linesEditable}
           errors={d.errors}
           qtyLabel="Jumlah"
           extraColumns={columns}

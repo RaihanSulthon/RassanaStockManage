@@ -73,6 +73,24 @@ class LineItems
         }
     }
 
+    /**
+     * Pastikan jenis barang & jumlah di $lines persis sama dengan $expected (mis. baris PR atau baris PO sebelumnya).
+     *
+     * @param  iterable<mixed>  $expected  baris dengan item_id & quantity
+     * @param  array<int, array<string, mixed>>  $lines
+     */
+    public static function assertSameItems(iterable $expected, array $lines, string $message): void
+    {
+        $want = collect($expected)->mapWithKeys(fn ($l) => [(int) $l['item_id'] => (float) $l['quantity']]);
+        $got = collect($lines)->mapWithKeys(fn ($l) => [(int) $l['item_id'] => (float) $l['quantity']]);
+
+        $same = $want->count() === $got->count()
+            && $want->every(fn ($qty, $id) => $got->has($id) && abs($got[$id] - $qty) <= 0.0005);
+        if (! $same) {
+            throw ValidationException::withMessages(['items' => [$message]]);
+        }
+    }
+
     /** Daftar perubahan yang mudah dibaca untuk riwayat. @return array<int, string> */
     public static function diff($oldLines, array $newLines, string $qtyField = 'quantity'): array
     {

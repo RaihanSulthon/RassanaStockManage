@@ -10,6 +10,7 @@ export const newLine = (data = {}) => ({ key: ++seq, item_id: '', quantity: '', 
 /**
  * Tabel baris barang (pilih barang dari master + jumlah + catatan).
  * extraColumns: [{ label, render: (row, index, item) => node, className }]
+ * lockItems: barang & jumlah tidak bisa diubah (tanpa tambah/hapus baris), kolom lain tetap mengikuti editable.
  */
 export default function LineItemsEditor({
   items,
@@ -21,7 +22,9 @@ export default function LineItemsEditor({
   qtyLabel = 'Jumlah',
   extraColumns = [],
   showNote = true,
+  lockItems = false,
 }) {
+  const editItems = editable && !lockItems
   const byId = Object.fromEntries(items.map((i) => [i.id, i]))
   const update = (key, patch) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)))
   const remove = (key) => setRows((rs) => (rs.length > 1 ? rs.filter((r) => r.key !== key) : [newLine()]))
@@ -46,7 +49,7 @@ export default function LineItemsEditor({
               ))}
               <th className={`${thClass} w-36`}>{qtyLabel}</th>
               {showNote && <th className={`${thClass} min-w-40`}>Catatan</th>}
-              {editable && <th className={`${thClass} w-10`} />}
+              {editItems && <th className={`${thClass} w-10`} />}
             </tr>
           </thead>
           <tbody>
@@ -56,7 +59,7 @@ export default function LineItemsEditor({
                 <tr key={r.key} className="border-b border-slate-100 align-middle last:border-0">
                   <td className="px-3 py-2.5 text-xs font-medium text-slate-400">{i + 1}</td>
                   <td className="px-3 py-2.5">
-                    {editable ? (
+                    {editItems ? (
                       <select
                         value={r.item_id}
                         onChange={(e) => update(r.key, { item_id: e.target.value ? Number(e.target.value) : '' })}
@@ -90,7 +93,7 @@ export default function LineItemsEditor({
                     </td>
                   ))}
                   <td className="px-3 py-2.5">
-                    {editable ? (
+                    {editItems ? (
                       <input
                         type="number"
                         inputMode="decimal"
@@ -119,7 +122,7 @@ export default function LineItemsEditor({
                       )}
                     </td>
                   )}
-                  {editable && (
+                  {editItems && (
                     <td className="px-1 py-2.5 text-right">
                       <button
                         type="button"
@@ -139,7 +142,7 @@ export default function LineItemsEditor({
         </table>
       </div>
       {errors.items && <p className="mt-2 text-sm font-medium text-red-600">{errors.items[0]}</p>}
-      {editable && (
+      {editItems && (
         <button
           type="button"
           onClick={() => setRows((rs) => [...rs, newLine()])}

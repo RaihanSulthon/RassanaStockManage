@@ -25,12 +25,15 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * PO: Purchasing membuat dari PR + menentukan harga -> Finance approve/tolak (revisi)
+ * PO: Purchasing membuat dari PR (barang & jumlah terkunci) + menentukan harga
+ * -> Finance boleh mengubah barang & jumlah, lalu approve/tolak (revisi)
  * -> Purchasing kirim ke vendor -> Logistic mencatat penerimaan di gudang (bisa bertahap).
  */
 class PurchaseOrderController extends Controller
 {
     use PresentsDocuments;
+
+    private const LOCKED_LINES = 'Jenis barang dan jumlah harus sesuai PR. Perubahan barang/jumlah hanya dapat dilakukan oleh Finance.';
 
     public function index(Request $request): JsonResponse
     {
@@ -77,10 +80,11 @@ class PurchaseOrderController extends Controller
         $data = $this->validated($request);
 
         $request->validate(['purchase_requisition_id' => ['required', 'integer', 'exists:purchase_requisitions,id']]);
-        $pr = PurchaseRequisition::with('purchaseOrder')->findOrFail($request->input('purchase_requisition_id'));
+        $pr = PurchaseRequisition::with(['purchaseOrder', 'items'])->findOrFail($request->input('purchase_requisition_id'));
         if ($pr->status !== RequestStatus::Submitted || $pr->purchaseOrder) {
             throw ValidationException::withMessages(['purchase_requisition_id' => ['PR ini sudah dibuatkan PO atau belum dikirim.']]);
         }
+        LineItems::assertSameItems($pr->items, $data['items'], self::LOCKED_LINES);
         $this->assertWarehouse($data, $pr->warehouse_id);
 
         $po = DB::transaction(function () use ($data, $pr, $actor) {
@@ -115,9 +119,27 @@ class PurchaseOrderController extends Controller
             $po = PurchaseOrder::lockForUpdate()->findOrFail($purchaseOrder->id);
             Gate::authorize('update', $po);
             $data = $this->validated($request);
+            $oldLines = $po->items()->get();
+            $byFinance = $actor->can('updateLines', $po);
+
+            if ($byFinance) {
+                // Finance hanya mengubah barang & jumlah: data PO lain tetap, harga barang lama tetap harga Purchasing.
+                $oldPrice = $oldLines->pluck('unit_price', 'item_id');
+                $data = [
+                    ...$data,
+                    'vendor_id' => $po->vendor_id,
+                    'order_date' => $po->order_date->toDateString(),
+                    'expected_date' => $po->expected_date?->toDateString(),
+                    'note' => $po->note,
+                    'items' => array_map(fn ($l) => $oldPrice->has($l['item_id'])
+                        ? [...$l, 'unit_price' => $oldPrice[$l['item_id']]] : $l, $data['items']),
+                ];
+            } else {
+                LineItems::assertSameItems($oldLines, $data['items'], self::LOCKED_LINES);
+            }
             $this->assertWarehouse($data, $po->warehouse_id, $po->vendor_id);
 
-            $changes = LineItems::diff($po->items()->get(), $data['items']);
+            $changes = LineItems::diff($oldLines, $data['items']);
             if ((int) $data['vendor_id'] !== $po->vendor_id) {
                 $changes[] = 'Vendor: '.$po->vendor->name.' → '.Vendor::find($data['vendor_id'])->name;
             }
@@ -133,6 +155,10 @@ class PurchaseOrderController extends Controller
             $po->items()->createMany($this->lines($data['items']));
             if ($changes) {
                 $po->addLog($actor, 'edited', ['changes' => $changes]);
+                if ($byFinance) {
+                    Notifier::users([$po->creator], "Finance mengubah barang PO {$po->number}",
+                        implode('; ', $changes), "/po/{$po->id}");
+                }
             }
         });
 
@@ -493,6 +519,7 @@ class PurchaseOrderController extends Controller
             ...($prices ? ['total' => $po->total] : []),
             'can' => [
                 'update' => $actor->can('update', $po),
+                'update_lines' => $actor->can('updateLines', $po),
                 'submit' => $actor->can('submit', $po),
                 'delete' => $actor->can('delete', $po),
                 'approve' => $actor->can('approve', $po),

@@ -8,7 +8,8 @@ use App\Models\PurchaseOrder;
 use App\Models\User;
 
 /**
- * PO: Purchasing membuat & mengirim ke vendor, Finance menyetujui/menolak & membayar,
+ * PO: Purchasing membuat (barang & jumlah persis dari PR) & mengirim ke vendor,
+ * Finance boleh mengubah barang & jumlah, menyetujui/menolak & membayar,
  * Operation (gudang tujuan) mencatat penerimaan barang.
  */
 class PurchaseOrderPolicy
@@ -38,14 +39,25 @@ class PurchaseOrderPolicy
         return $actor->role->isPrivileged();
     }
 
+    /**
+     * Purchasing mengubah vendor, tanggal & harga selama draft/revisi (barang & jumlah terkunci sesuai PR).
+     * Finance mengubah barang & jumlah saat PO menunggu approval.
+     */
     public function update(User $actor, PurchaseOrder $po): bool
     {
-        return $actor->hasRole(Role::Purchasing) && $po->status->editable();
+        return ($actor->hasRole(Role::Purchasing) && $po->status->editable())
+            || $this->updateLines($actor, $po);
+    }
+
+    /** Hanya Finance yang boleh mengubah jenis barang & jumlah dari PR. */
+    public function updateLines(User $actor, PurchaseOrder $po): bool
+    {
+        return $actor->hasRole(Role::Finance) && $po->status === PoStatus::PendingApproval;
     }
 
     public function submit(User $actor, PurchaseOrder $po): bool
     {
-        return $this->update($actor, $po);
+        return $actor->hasRole(Role::Purchasing) && $po->status->editable();
     }
 
     public function delete(User $actor, PurchaseOrder $po): bool
