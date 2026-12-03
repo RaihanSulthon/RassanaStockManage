@@ -376,7 +376,7 @@ export default function ItemsTab({ warehouse, onChanged }) {
 
       {modal && (
         <Modal
-          size="lg"
+          size="2xl"
           icon={isBahan ? 'leaf' : 'box'}
           title={`${modal.id ? 'Edit' : 'Tambah'} ${noun}`}
           subtitle={`Gudang ${warehouse.name}`}

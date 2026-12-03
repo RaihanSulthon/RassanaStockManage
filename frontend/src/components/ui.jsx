@@ -244,11 +244,11 @@ export function Info({ label, children }) {
   )
 }
 
-const MODAL_WIDTH = { md: 'max-w-md', lg: 'max-w-3xl', xl: 'max-w-4xl' }
+const MODAL_WIDTH = { md: 'max-w-md', lg: 'max-w-3xl', xl: 'max-w-4xl', '2xl': 'max-w-5xl' }
 
 /**
  * Modal standar.
- * size: 'md' (default) | 'lg' | 'xl'  (wide = 'xl', dipertahankan untuk pemakaian lama)
+ * size: 'md' (default) | 'lg' | 'xl' | '2xl'  (wide = 'xl', dipertahankan untuk pemakaian lama)
  * subtitle / icon: keterangan kecil & ikon di kepala modal (opsional)
  * footer: tombol aksi yang selalu terlihat di bawah; isi modal di-scroll di dalamnya.
  *         Tombol submit di footer bisa menunjuk form lewat atribut form="id-form".
