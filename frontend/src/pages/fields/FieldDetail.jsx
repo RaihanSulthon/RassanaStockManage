@@ -11,6 +11,7 @@ import { isFieldRole, isPrivileged } from '../../lib/roles'
 import { toast } from '../../lib/toast'
 import ForceDeleteModal from '../warehouses/ForceDeleteModal'
 import LocationFormModal from '../warehouses/LocationFormModal'
+import { confirmDialog } from '../../lib/dialog'
 
 /**
  * Detail stok satu lapangan. Dua jalur masuk:
@@ -38,7 +39,14 @@ export default function FieldDetail() {
   const back = warehouseId ? `/warehouses/${warehouseId}?tab=lapangan` : fieldCount > 1 ? '/fields' : undefined
 
   const remove = async () => {
-    if (!window.confirm(`Hapus lapangan "${field.name}"?`)) return
+    const ok = await confirmDialog({
+      title: 'Hapus lapangan?',
+      message: <>Lapangan <b className="font-semibold text-slate-800">{field.name}</b> akan dihapus. Tindakan ini tidak bisa dibatalkan.</>,
+      tone: 'danger',
+      icon: 'trash',
+      confirmText: 'Ya, hapus lapangan',
+    })
+    if (!ok) return
     setPageError('')
     try {
       await api.delete(`/locations/${field.id}`)

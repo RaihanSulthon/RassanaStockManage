@@ -5,7 +5,7 @@ import NotificationBell from './NotificationBell'
 import Toaster from './Toaster'
 import { Icon } from './icons'
 import { initials } from '../lib/format'
-import { Button, Modal } from './ui'
+import { confirmDialog } from '../lib/dialog'
 
 // Menu per role, mengikuti tugas di activity diagram
 const MENU = {
@@ -163,22 +163,10 @@ export default function Layout() {
   const location = useLocation()
   const menu = MENU[user.role] || MENU.user
 
-  const [confirming, setConfirming] = useState(false)
-  const [loggingOut, setLoggingOut] = useState(false)
   // Menu samping (mobile) disimpan bersama alamat saat dibuka, jadi otomatis tertutup saat pindah halaman.
   const [drawerAt, setDrawerAt] = useState(null)
   const drawer = drawerAt === location.pathname
   const setDrawer = (open) => setDrawerAt(open ? location.pathname : null)
-
-  const closeConfirm = () => !loggingOut && setConfirming(false)
-
-  // Esc menutup modal konfirmasi
-  useEffect(() => {
-    if (!confirming) return
-    const onKey = (e) => e.key === 'Escape' && closeConfirm()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
 
   // Esc menutup menu samping (mobile)
   useEffect(() => {
@@ -189,14 +177,21 @@ export default function Layout() {
   }, [drawer])
 
   const handleLogout = async () => {
-    setLoggingOut(true)
-    try {
-      await logout()
-    } finally {
-      setLoggingOut(false)
-      setConfirming(false)
-      navigate('/login', { replace: true })
-    }
+    const ok = await confirmDialog({
+      title: 'Keluar dari aplikasi?',
+      message: (
+        <>
+          Anda akan keluar dari akun <b className="font-semibold text-slate-800">{user.name}</b> ({user.role_label}). Data yang belum disimpan di halaman ini akan
+          hilang.
+        </>
+      ),
+      tone: 'danger',
+      icon: 'logout',
+      confirmText: 'Ya, Logout',
+      // Dialog tetap terbuka (dengan spinner) sampai proses logout selesai
+      onConfirm: () => logout().catch(() => {}),
+    })
+    if (ok) navigate('/login', { replace: true })
   }
 
   // Judul bagian aktif untuk bilah atas
@@ -265,7 +260,7 @@ export default function Layout() {
                 </span>
               </div>
               <button
-                onClick={() => setConfirming(true)}
+                onClick={handleLogout}
                 className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium text-slate-500 transition hover:bg-red-50 hover:text-red-600"
                 title="Logout"
               >
@@ -281,27 +276,6 @@ export default function Layout() {
         </main>
       </div>
 
-      {confirming && (
-        <Modal title="Keluar dari aplikasi?" onClose={closeConfirm}>
-          <div className="flex gap-4">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-600">
-              <Icon name="logout" className="h-5 w-5" />
-            </span>
-            <p className="text-sm leading-relaxed text-slate-600">
-              Anda akan keluar dari akun <span className="font-semibold text-slate-800">{user.name}</span> ({user.role_label}).
-              Data yang belum disimpan di halaman ini akan hilang.
-            </p>
-          </div>
-          <div className="mt-6 flex justify-end gap-2">
-            <Button variant="secondary" onClick={closeConfirm} disabled={loggingOut} autoFocus>
-              Batal
-            </Button>
-            <Button variant="dangerSolid" onClick={handleLogout} disabled={loggingOut}>
-              {loggingOut ? 'Keluar...' : 'Ya, Logout'}
-            </Button>
-          </div>
-        </Modal>
-      )}
 
       <Toaster />
     </div>

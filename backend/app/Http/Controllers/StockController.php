@@ -7,7 +7,6 @@ use App\Enums\ItemPurpose;
 use App\Enums\ItemStorage;
 use App\Enums\LocationType;
 use App\Enums\MovementType;
-use App\Enums\Role;
 use App\Http\Controllers\Concerns\PresentsDocuments;
 use App\Models\Item;
 use App\Models\Location;
@@ -259,12 +258,13 @@ class StockController extends Controller
         if ($user->role->isPrivileged()) {
             return;
         }
-        $allowed = $location->type === LocationType::Warehouse
-            ? $user->hasRole(Role::Logistic) && $user->isAssignedTo($location->id)
-            : $user->role->isFieldRole() && $user->isAssignedTo($location->id);
+        // Stok gudang tidak bisa diubah manual oleh Logistic: hanya bertambah lewat penerimaan vendor
+        // dan berkurang lewat pengiriman ke lapangan.
+        $allowed = $location->type === LocationType::Field
+            && $user->role->isFieldRole() && $user->isAssignedTo($location->id);
 
         abort_unless($allowed, 403, $location->type === LocationType::Warehouse
-            ? 'Stok gudang hanya bisa diubah oleh Admin, Purchasing, Finance, atau Logistic gudang ini.'
+            ? 'Stok gudang hanya bisa diubah manual oleh Admin, Purchasing, atau Finance. Stok gudang berubah otomatis lewat penerimaan barang vendor dan pengiriman ke lapangan.'
             : 'Anda tidak punya akses untuk mengubah stok lapangan ini.');
     }
 

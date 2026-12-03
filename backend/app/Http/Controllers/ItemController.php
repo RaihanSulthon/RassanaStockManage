@@ -65,7 +65,7 @@ class ItemController extends Controller
         $this->authorizeWarehouse($request->user(), $warehouseId);
 
         $data = $this->validated($request, $warehouseId);
-        $initial = $data['initial_stock'];
+        $initial = (float) ($data['initial_stock'] ?? 0); // Logistic: selalu 0
         unset($data['initial_stock']);
 
         // Stok awal dicatat sebagai mutasi "Saldo awal", sama seperti lewat Ubah Stok,
@@ -133,8 +133,10 @@ class ItemController extends Controller
             'note' => ['nullable', 'string', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
             // Quantity (stok awal) hanya saat menambah; divalidasi bersama isian lain agar semua error tampil sekaligus.
-            ...($item ? [] : ['initial_stock' => ['required', 'numeric', 'min:0', 'max:99999999']]),
+            // Logistic tidak boleh mengisinya: stok gudang hanya berubah lewat penerimaan vendor & pengiriman.
+            ...($item ? [] : ['initial_stock' => $canPrice ? ['required', 'numeric', 'min:0', 'max:99999999'] : ['prohibited']]),
         ], [
+            'initial_stock.prohibited' => 'Logistic tidak bisa mengisi stok awal. Stok gudang bertambah otomatis saat barang dari vendor diterima.',
             'initial_stock.required' => 'Isi quantity (stok yang ada sekarang). Isi 0 bila belum ada.',
             'initial_stock.min' => 'Quantity tidak boleh negatif.',
             'origin.required' => 'Pilih asal barang.',

@@ -5,6 +5,7 @@ import api from '../lib/api'
 import { errorMessage, formatDate, formatQty, todayISO } from '../lib/format'
 import { useApi, useItems } from '../lib/hooks'
 import { bahanInfo } from '../lib/items'
+import DateInput from './DateInput'
 
 const LAINNYA = 'Lainnya'
 
@@ -203,7 +204,7 @@ export default function StockChangeModal({ location, onClose, onDone }) {
 
           <div className="mb-3 grid gap-3 sm:grid-cols-3">
             <Field label="Tanggal kejadian" error={errors.date}>
-              <input type="date" max={todayISO()} value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
+              <DateInput max={todayISO()} value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
             </Field>
             <Field label="Alasan" error={errors.note}>
               <select value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass}>

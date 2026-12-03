@@ -7,6 +7,7 @@ import { formatDate, formatDateTime, formatQty, todayISO } from '../lib/format'
 import { useApi } from '../lib/hooks'
 import { PURPOSES, STORAGES } from '../lib/items'
 import { toast } from '../lib/toast'
+import DateInput from './DateInput'
 
 const STATUS = {
   below_min: <Badge tone="red">Di bawah min</Badge>,
@@ -32,6 +33,20 @@ export default function StockPanel({ location, canAdjust = false }) {
   const [page, setPage] = useState(1)
   const [adjusting, setAdjusting] = useState(false)
   const [message, setMessage] = useState(null)
+
+  // Penyimpanan & peruntukan hanya dimiliki bahan: memilihnya otomatis mengubah jenis ke Bahan,
+  // dan memilih jenis Semua/Barang mengosongkannya (keduanya nonaktif saat jenis Barang).
+  const changeCategory = (v) => {
+    setCategory(v)
+    if (v !== 'bahan') {
+      setStorage('')
+      setPurpose('')
+    }
+  }
+  const changeBahanFilter = (setter) => (e) => {
+    setter(e.target.value)
+    if (e.target.value) setCategory('bahan')
+  }
 
   const loc = location?.id || ''
   const params = { location_id: loc, period, date, ...(period === 'custom' ? range : {}) }
@@ -76,28 +91,28 @@ export default function StockPanel({ location, canAdjust = false }) {
           </Field>
           {period === 'custom' ? (
             <>
-              <Field label="Dari"><input type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} className={inputClass} /></Field>
-              <Field label="Sampai"><input type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} className={inputClass} /></Field>
+              <Field label="Dari"><DateInput value={range.from} max={range.to || undefined} onChange={(e) => setRange({ ...range, from: e.target.value })} className={inputClass} /></Field>
+              <Field label="Sampai"><DateInput value={range.to} min={range.from || undefined} onChange={(e) => setRange({ ...range, to: e.target.value })} className={inputClass} /></Field>
             </>
           ) : (
-            <Field label="Tanggal acuan"><input type="date" value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} className={inputClass} /></Field>
+            <Field label="Tanggal acuan"><DateInput value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} className={inputClass} /></Field>
           )}
           <Field label="Jenis">
-            <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputClass}>
+            <select value={category} onChange={(e) => changeCategory(e.target.value)} className={inputClass}>
               <option value="">Semua</option>
               <option value="bahan">Bahan</option>
               <option value="barang">Barang</option>
             </select>
           </Field>
           <Field label="Penyimpanan">
-            <select value={storage} onChange={(e) => setStorage(e.target.value)} className={inputClass}>
-              <option value="">Semua</option>
+            <select value={storage} onChange={changeBahanFilter(setStorage)} disabled={category === 'barang'} title={category === 'barang' ? 'Hanya untuk bahan' : undefined} className={inputClass}>
+              <option value="">{category === 'barang' ? 'Khusus bahan' : 'Semua'}</option>
               {STORAGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </Field>
           <Field label="Peruntukan">
-            <select value={purpose} onChange={(e) => setPurpose(e.target.value)} className={inputClass}>
-              <option value="">Semua</option>
+            <select value={purpose} onChange={changeBahanFilter(setPurpose)} disabled={category === 'barang'} title={category === 'barang' ? 'Hanya untuk bahan' : undefined} className={inputClass}>
+              <option value="">{category === 'barang' ? 'Khusus bahan' : 'Semua'}</option>
               {PURPOSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </Field>

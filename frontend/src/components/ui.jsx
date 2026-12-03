@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { STATUS_STYLES, downloadFile, errorMessage, formatDateTime, initials } from '../lib/format'
+import { validityMessage } from '../lib/validation'
 import { Icon, Spinner } from './icons'
 
 export function Card({ children, className = '' }) {
@@ -114,15 +115,35 @@ export function Alert({ kind = 'error', children }) {
   )
 }
 
+/**
+ * Label + isian + pesan error.
+ * error: pesan dari server (422). Selain itu, validasi bawaan form (required, minLength, type="email",
+ * min/max, dll.) otomatis ditampilkan di sini dalam bahasa Indonesia, menggantikan gelembung browser,
+ * dan ikut diperbarui saat pengguna mengetik (lihat lib/validation.js & ValidationHost).
+ */
 export function Field({ label, error, children, className = '' }) {
+  const [clientError, setClientError] = useState('')
+  const recheck = (e) => {
+    if (clientError && e.target.validity) setClientError(validityMessage(e.target))
+  }
+  const shown = clientError || error
   return (
-    <div className={className}>
-      {label && <label className="mb-1.5 block text-sm font-medium text-slate-700">{label}</label>}
+    <div
+      className={className}
+      data-field=""
+      onInvalidCapture={(e) => {
+        e.preventDefault()
+        setClientError(validityMessage(e.target))
+      }}
+      onInputCapture={recheck}
+      onChangeCapture={recheck}
+    >
+      {label && <label className={`mb-1.5 block text-sm font-medium transition-colors ${shown ? 'text-red-700' : 'text-slate-700'}`}>{label}</label>}
       {children}
-      {error && (
-        <p className="mt-1.5 flex items-start gap-1 text-xs font-medium text-red-600">
+      {shown && (
+        <p className="mt-1.5 flex animate-fade-in items-start gap-1.5 text-xs font-medium text-red-600" role={clientError ? 'alert' : undefined}>
           <Icon name="error" className="mt-px h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-          {error}
+          {shown}
         </p>
       )}
     </div>
@@ -223,26 +244,51 @@ export function Info({ label, children }) {
   )
 }
 
-export function Modal({ title, onClose, children, wide = false }) {
+const MODAL_WIDTH = { md: 'max-w-md', lg: 'max-w-3xl', xl: 'max-w-4xl', '2xl': 'max-w-5xl' }
+
+/**
+ * Modal standar.
+ * size: 'md' (default) | 'lg' | 'xl' | '2xl'  (wide = 'xl', dipertahankan untuk pemakaian lama)
+ * subtitle / icon: keterangan kecil & ikon di kepala modal (opsional)
+ * footer: tombol aksi yang selalu terlihat di bawah; isi modal di-scroll di dalamnya.
+ *         Tombol submit di footer bisa menunjuk form lewat atribut form="id-form".
+ */
+export function Modal({ title, subtitle, icon, onClose, children, footer, wide = false, size }) {
+  const width = MODAL_WIDTH[size || (wide ? 'xl' : 'md')] || MODAL_WIDTH.md
   return (
     <div className="fixed inset-0 z-50 flex animate-fade-in items-start justify-center overflow-y-auto bg-slate-900/50 px-4 py-6 backdrop-blur-[2px] sm:py-12">
       <div
         role="dialog"
         aria-modal="true"
-        className={`w-full ${wide ? 'max-w-4xl' : 'max-w-md'} animate-pop-in rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/5`}
+        className={`w-full ${width} animate-pop-in rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/5 ${
+          footer ? 'flex max-h-[calc(100dvh-3rem)] flex-col sm:max-h-[calc(100dvh-6rem)]' : ''
+        }`}
       >
-        <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-6 py-4">
-          <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-100 px-6 py-4">
+          <div className="flex min-w-0 items-center gap-3">
+            {icon && (
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-100">
+                <Icon name={icon} className="h-5 w-5" strokeWidth={1.9} />
+              </span>
+            )}
+            <div className="min-w-0">
+              <h2 className="truncate text-base font-semibold text-slate-900">{title}</h2>
+              {subtitle && <p className="mt-0.5 truncate text-sm text-slate-500">{subtitle}</p>}
+            </div>
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="-mr-2 rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            className="-mr-2 shrink-0 rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
             aria-label="Tutup"
           >
             <Icon name="x" className="h-5 w-5" strokeWidth={2} />
           </button>
         </div>
-        <div className="px-6 py-5">{children}</div>
+        <div className={`px-6 py-5 ${footer ? 'min-h-0 flex-1 overflow-y-auto' : ''}`}>{children}</div>
+        {footer && (
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 rounded-b-2xl border-t border-slate-100 bg-slate-50/80 px-6 py-3.5">{footer}</div>
+        )}
       </div>
     </div>
   )

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from './api'
 import { errorMessage } from './format'
+import { confirmDialog } from './dialog'
 import { toast } from './toast'
 
 /**
@@ -90,9 +91,12 @@ export function useDocument({ id, endpoint, route, emptyForm, toForm, toPayload,
     })
   }
 
-  /** Aksi alur: POST {endpoint}/{id}/{path} */
-  const action = (label, path, { body, confirm, ok } = {}) => {
-    if (confirm && !window.confirm(confirm)) return
+  /**
+   * Aksi alur: POST {endpoint}/{id}/{path}
+   * confirm: teks atau opsi confirmDialog (lihat lib/dialog.js) yang ditanyakan sebelum aksi dijalankan.
+   */
+  const action = async (label, path, { body, confirm, ok } = {}) => {
+    if (confirm && !(await confirmDialog(confirm))) return
     run(label, async () => {
       const res = await api.post(`${endpoint}/${id}/${path}`, body || {})
       apply(res.data.data)
@@ -100,8 +104,17 @@ export function useDocument({ id, endpoint, route, emptyForm, toForm, toPayload,
     })
   }
 
-  const remove = (confirmText = 'Hapus dokumen ini? Tindakan ini tidak bisa dibatalkan.') => {
-    if (!window.confirm(confirmText)) return
+  const remove = async (confirm) => {
+    const ok = await confirmDialog(
+      confirm || {
+        title: `Hapus ${doc?.number ? `dokumen ${doc.number}` : 'dokumen ini'}?`,
+        message: 'Dokumen beserta seluruh isinya akan dihapus permanen. Tindakan ini tidak bisa dibatalkan.',
+        tone: 'danger',
+        icon: 'trash',
+        confirmText: 'Ya, hapus',
+      },
+    )
+    if (!ok) return
     run('delete', async () => {
       await api.delete(`${endpoint}/${id}`)
       navigate(route, { replace: true })
@@ -114,8 +127,18 @@ export function useDocument({ id, endpoint, route, emptyForm, toForm, toPayload,
     setEditing(true)
   }
 
-  const cancelEdit = () => {
-    if (dirty && !window.confirm('Batalkan perubahan yang belum disimpan?')) return
+  const cancelEdit = async () => {
+    if (
+      dirty &&
+      !(await confirmDialog({
+        title: 'Buang perubahan?',
+        message: 'Perubahan yang belum disimpan akan hilang.',
+        tone: 'warning',
+        confirmText: 'Buang perubahan',
+        cancelText: 'Lanjut mengedit',
+      }))
+    )
+      return
     apply(doc)
     setErrors({})
     setMessage(null)

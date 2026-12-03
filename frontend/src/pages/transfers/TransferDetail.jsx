@@ -9,6 +9,8 @@ import { useApi, useItems, useLocations } from '../../lib/hooks'
 import { bahanInfo } from '../../lib/items'
 import { toast } from '../../lib/toast'
 import { Icon } from '../../components/icons'
+import DateInput from '../../components/DateInput'
+import { confirmDialog } from '../../lib/dialog'
 
 export default function TransferDetail() {
   const { id } = useParams()
@@ -49,7 +51,14 @@ function TransferCreate() {
   const submit = async () => {
     if (over.length) return setError(`${over.length} barang melebihi stok gudang. Kurangi jumlahnya terlebih dahulu.`)
     const to = fields.find((f) => f.id === Number(form.to))
-    if (!window.confirm(`Kirim ${filled.length} barang ke ${to?.name || 'lapangan'}? Stok gudang langsung berkurang sebanyak yang dikirim.`)) return
+    const ok = await confirmDialog({
+      title: 'Kirim barang ke lapangan?',
+      message: 'Stok gudang langsung berkurang sebanyak yang dikirim.',
+      details: [['Tujuan', to?.name || 'Lapangan'], ['Jumlah barang', `${filled.length} barang`]],
+      icon: 'truck',
+      confirmText: 'Ya, kirim',
+    })
+    if (!ok) return
     setBusy(true)
     setErrors({})
     setError('')
@@ -90,7 +99,7 @@ function TransferCreate() {
             </select>
           </Field>
           <Field label="Tanggal kirim" error={errors.transfer_date?.[0]}>
-            <input type="date" max={todayISO()} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className={inputClass} />
+            <DateInput max={todayISO()} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className={inputClass} />
           </Field>
           <Field label="Catatan (opsional)">
             <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} className={inputClass} maxLength={1000} />
@@ -177,26 +186,42 @@ function TransferView({ id }) {
     }
   }
 
-  const receive = () => {
+  const receive = async () => {
     if (overLines.length) return setMessage({ kind: 'error', text: 'Jumlah diterima tidak boleh melebihi jumlah yang dikirim.' })
     const short = t.items.filter((l) => Number(val(l) || 0) < l.quantity_sent)
-    if (!window.confirm(short.length ? `${short.length} barang diterima kurang dari yang dikirim. Selisihnya akan dilaporkan ke Logistic untuk ditindaklanjuti. Lanjutkan?` : 'Catat semua barang diterima sesuai kiriman?')) return
+    const ok = await confirmDialog(
+      short.length
+        ? {
+            title: 'Ada barang yang kurang',
+            message: `${short.length} barang diterima kurang dari yang dikirim. Selisihnya akan dilaporkan ke Logistic untuk ditindaklanjuti.`,
+            tone: 'warning',
+            confirmText: 'Tetap catat',
+          }
+        : {
+            title: 'Catat penerimaan barang?',
+            message: 'Semua barang dicatat diterima sesuai kiriman. Stok lapangan akan bertambah.',
+            tone: 'success',
+            icon: 'inbox',
+            confirmText: 'Ya, catat',
+          },
+    )
+    if (!ok) return
     run('receive', () => api.post(`/transfers/${t.id}/receive`, { note: note || null, items: t.items.map((l) => ({ id: l.id, quantity_received: val(l) === '' ? 0 : val(l) })) }), 'Penerimaan tercatat. Stok lapangan sudah bertambah.')
   }
 
   const openLines = t.items.filter((l) => l.shortage_status === 'open')
-  const submitResolve = () => {
+  const submitResolve = async () => {
     const rows = openLines.filter((l) => resolve[l.id]?.resolution).map((l) => ({ id: l.id, resolution: resolve[l.id].resolution, note: resolve[l.id].note || null }))
     if (!rows.length) return setMessage({ kind: 'error', text: 'Pilih tindak lanjut minimal untuk satu barang.' })
-    if (!window.confirm(`Simpan tindak lanjut untuk ${rows.length} barang?`)) return
+    if (!(await confirmDialog({ title: 'Simpan tindak lanjut selisih?', message: `Tindak lanjut untuk ${rows.length} barang akan disimpan.`, confirmText: 'Ya, simpan' }))) return
     run('resolve', () => api.post(`/transfers/${t.id}/resolve`, { items: rows }), 'Tindak lanjut selisih tersimpan.')
   }
 
   const lateLines = t.items.filter((l) => l.shortage_status === 'in_transit')
-  const submitLate = () => {
+  const submitLate = async () => {
     const rows = lateLines.filter((l) => late[l.id] && Number(late[l.id]) > 0).map((l) => ({ id: l.id, quantity: late[l.id] }))
     if (!rows.length) return setMessage({ kind: 'error', text: 'Isi jumlah barang susulan yang sudah sampai.' })
-    if (!window.confirm(`Catat penerimaan susulan untuk ${rows.length} barang? Stok lapangan akan bertambah.`)) return
+    if (!(await confirmDialog({ title: 'Catat barang susulan?', message: `Penerimaan susulan untuk ${rows.length} barang akan dicatat. Stok lapangan akan bertambah.`, tone: 'success', icon: 'inbox', confirmText: 'Ya, catat' }))) return
     run('late', () => api.post(`/transfers/${t.id}/receive-late`, { items: rows }), 'Barang susulan tercatat. Stok lapangan sudah bertambah.')
   }
 

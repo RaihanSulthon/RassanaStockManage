@@ -12,7 +12,7 @@ export const ROLE_LABELS = {
   purchasing: 'Purchasing',
   finance: 'Finance',
   logistic: 'Logistic',
-  operation1: 'Operation1',
+  operation1: 'Operation',
   user: 'Kitchen',
 }
 

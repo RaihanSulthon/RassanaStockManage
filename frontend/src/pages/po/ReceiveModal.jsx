@@ -4,6 +4,8 @@ import api from '../../lib/api'
 import { errorMessage, formatQty, todayISO } from '../../lib/format'
 import { useApi } from '../../lib/hooks'
 import { bahanInfo } from '../../lib/items'
+import DateInput from '../../components/DateInput'
+import { confirmDialog } from '../../lib/dialog'
 
 /** Logistic: terima barang & surat jalan dari vendor (bisa bertahap). Jumlah diisi sesuai barang aktual; stok gudang sebelum/sesudah ikut ditampilkan. */
 export default function ReceiveModal({ po, onClose, onDone }) {
@@ -24,7 +26,22 @@ export default function ReceiveModal({ po, onClose, onDone }) {
   const submit = async () => {
     const lines = po.items.map((i) => ({ purchase_order_item_id: i.id, quantity_received: form.lines[i.id].qty === '' ? 0 : form.lines[i.id].qty, note: form.lines[i.id].note || null }))
     const diffs = po.items.filter((i) => Number(form.lines[i.id].qty || 0) !== Math.max(0, i.remaining))
-    if (!window.confirm(diffs.length ? `Ada ${diffs.length} barang yang jumlahnya berbeda dari sisa PO. Selisih akan tercatat di riwayat. Lanjutkan?` : 'Simpan penerimaan barang? Stok gudang akan bertambah.')) return
+    const ok = await confirmDialog(
+      diffs.length
+        ? {
+            title: 'Jumlah berbeda dari sisa PO',
+            message: `Ada ${diffs.length} barang yang jumlah diterimanya berbeda dari sisa PO. Selisih akan tercatat di riwayat.`,
+            tone: 'warning',
+            confirmText: 'Tetap simpan',
+          }
+        : {
+            title: 'Simpan penerimaan barang?',
+            message: 'Stok gudang akan bertambah sesuai jumlah yang diterima.',
+            icon: 'inbox',
+            confirmText: 'Ya, simpan',
+          },
+    )
+    if (!ok) return
     setBusy(true)
     setErrors({})
     setError('')
@@ -47,7 +64,7 @@ export default function ReceiveModal({ po, onClose, onDone }) {
           <input value={form.delivery_note_number} onChange={(e) => setForm({ ...form, delivery_note_number: e.target.value })} className={inputClass} maxLength={100} />
         </Field>
         <Field label="Tanggal terima" error={errors.received_date?.[0]}>
-          <input type="date" max={todayISO()} value={form.received_date} onChange={(e) => setForm({ ...form, received_date: e.target.value })} className={inputClass} />
+          <DateInput max={todayISO()} value={form.received_date} onChange={(e) => setForm({ ...form, received_date: e.target.value })} className={inputClass} />
         </Field>
         <Field label="Catatan (opsional)">
           <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} className={inputClass} maxLength={1000} />

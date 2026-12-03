@@ -5,6 +5,7 @@ import api from '../../lib/api'
 import { errorMessage } from '../../lib/format'
 import { useApi, useDebounced } from '../../lib/hooks'
 import { toast } from '../../lib/toast'
+import { confirmDialog } from '../../lib/dialog'
 
 const emptyForm = { name: '', contact_person: '', phone: '', email: '', address: '', note: '', is_active: true }
 const toForm = (r) => ({
@@ -32,10 +33,23 @@ export default function VendorsTab({ warehouse, onChanged }) {
 
   const detach = async (row) => {
     const others = row.warehouses.filter((w) => w.id !== warehouse.id)
-    const msg = others.length
-      ? `Lepas vendor "${row.name}" dari Gudang ${warehouse.name}? Vendor tetap melayani ${others.map((w) => w.name).join(', ')}.`
-      : `Hapus vendor "${row.name}" dari Gudang ${warehouse.name}?`
-    if (!window.confirm(msg)) return
+    const ok = await confirmDialog(
+      others.length
+        ? {
+            title: 'Lepas vendor dari gudang?',
+            message: <>Vendor <b className="font-semibold text-slate-800">{row.name}</b> tidak lagi terdaftar di Gudang {warehouse.name}, tetapi tetap melayani {others.map((w) => w.name).join(', ')}.</>,
+            tone: 'warning',
+            confirmText: 'Ya, lepas vendor',
+          }
+        : {
+            title: 'Hapus vendor?',
+            message: <>Vendor <b className="font-semibold text-slate-800">{row.name}</b> akan dihapus dari Gudang {warehouse.name}.</>,
+            tone: 'danger',
+            icon: 'trash',
+            confirmText: 'Ya, hapus vendor',
+          },
+    )
+    if (!ok) return
     setPageError('')
     try {
       const res = await api.delete(`/locations/${warehouse.id}/vendors/${row.id}`)

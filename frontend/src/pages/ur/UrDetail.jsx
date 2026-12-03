@@ -8,6 +8,7 @@ import { isFieldRole } from '../../lib/roles'
 import { useApi, useItems } from '../../lib/hooks'
 import { bahanInfo } from '../../lib/items'
 import { useDocument } from '../../lib/useDocument'
+import DateInput from '../../components/DateInput'
 
 const emptyForm = () => ({ field_id: '', needed_date: '', note: '', rows: [newLine()] })
 const toForm = (d) => ({
@@ -121,7 +122,7 @@ export default function UrDetail() {
             </Field>
           )}
           <Field label="Dibutuhkan tanggal (opsional)" error={d.errors.needed_date?.[0]}>
-            <input type="date" min={todayISO()} value={form.needed_date} disabled={!editable} onChange={(e) => setForm({ ...form, needed_date: e.target.value })} className={inputClass} />
+            <DateInput min={todayISO()} value={form.needed_date} disabled={!editable} onChange={(e) => setForm({ ...form, needed_date: e.target.value })} className={inputClass} />
           </Field>
           <Field label="Catatan (opsional)" className="sm:col-span-2">
             <input value={form.note} disabled={!editable} maxLength={1000} onChange={(e) => setForm({ ...form, note: e.target.value })} className={inputClass} />
@@ -156,7 +157,7 @@ export default function UrDetail() {
             {can.submit && (
               <>
                 <span className="mr-auto text-sm text-slate-500">Pastikan data sudah benar. Klik Edit di atas jika masih perlu diubah.</span>
-                <Button disabled={busy} onClick={() => d.action('submit', 'submit', { confirm: 'Kirim UR ke Logistic gudang? Setelah dikirim, UR tidak bisa diubah lagi.', ok: 'UR terkirim ke Logistic.' })}>
+                <Button disabled={busy} onClick={() => d.action('submit', 'submit', { confirm: { title: 'Kirim UR ke Logistic?', message: 'Logistic gudang akan memproses permintaan ini. Setelah dikirim, UR tidak bisa diubah lagi.', icon: 'mail', confirmText: 'Ya, kirim' }, ok: 'UR terkirim ke Logistic.' })}>
                   {d.busy === 'submit' ? 'Mengirim...' : 'Kirim ke Logistic'}
                 </Button>
               </>

@@ -12,9 +12,9 @@ Aplikasi manajemen stok perusahaan catering: stok bahan & barang di gudang dan l
 
 | Role | Lokasi | Tugas di sistem |
 |---|---|---|
-| Kitchen (`user`) | Lapangan (dapur) | Catat pemakaian harian, lihat saldo stok lapangan, catat penerimaan barang dari gudang |
-| Operation1 | Lapangan | Sama seperti Kitchen + buat UR ke gudang |
-| Logistic | Gudang | Kelola barang gudang (tanpa harga), evaluasi UR, buat PR (acuan min/max), terima barang vendor (bisa bertahap), kirim barang ke lapangan, tindak lanjut selisih kiriman, ubah stok gudang |
+| Kitchen (`user`) | Lapangan (dapur) | Buat UR ke gudang, catat pemakaian harian, lihat saldo stok lapangan, catat penerimaan barang dari gudang |
+| Operation | Lapangan | Pantau UR (tidak membuat UR), catat pemakaian harian, lihat saldo stok lapangan, catat penerimaan barang dari gudang |
+| Logistic | Gudang | Kelola barang gudang (tanpa harga), evaluasi UR, buat PR (acuan min/max), terima barang vendor (bisa bertahap), kirim barang ke lapangan, tindak lanjut selisih kiriman. Tidak bisa mengubah stok manual: stok gudang hanya bertambah lewat penerimaan vendor dan berkurang lewat pengiriman ke lapangan |
 | Purchasing | Semua | Validasi PR dengan data stok, buat PO + harga, revisi PO, kirim PO ke vendor, kelola master barang (min/max, harga) dan vendor |
 | Finance | Semua | Approval / minta revisi PO, cek PO + surat jalan + penerimaan gudang, siapkan & lakukan pembayaran |
 | Admin | Semua | Buat gudang & lapangan, kelola akun & penugasan lokasi, lihat semua data, ubah stok |
@@ -25,7 +25,7 @@ Aplikasi manajemen stok perusahaan catering: stok bahan & barang di gudang dan l
 
 ## Alur (sesuai activity diagram)
 
-1. **Kitchen / Operation** mencatat pemakaian harian (saldo lapangan berkurang). **Operation** membuat **UR** → kirim ke Logistic.
+1. **Kitchen / Operation** mencatat pemakaian harian (saldo lapangan berkurang). **Kitchen** membuat **UR** → kirim ke Logistic; **Operation** memantau progresnya.
 2. **Logistic** mengevaluasi UR, lalu membuat **PR** (1 UR → 1 PR, atau PR estimasi tanpa UR) dengan acuan stok minimal & maksimal → kirim ke Purchasing.
 3. **Purchasing** memvalidasi PR (melihat stok gudang & lapangan), membuat **PO** (1 PR → 1 PO) dengan vendor & harga → kirim ke Finance.
 4. **Finance** menyetujui atau meminta revisi. Jika disetujui, sistem memberi notifikasi ke Purchasing (PO valid) dan Logistic (PO sudah dibuat dari PR-nya).
