@@ -14,6 +14,7 @@ import ForceDeleteModal from './ForceDeleteModal'
 import ItemsTab from './ItemsTab'
 import LocationFormModal from './LocationFormModal'
 import VendorsTab from './VendorsTab'
+import { confirmDialog } from '../../lib/dialog'
 
 /**
  * Satu gudang: stok gudang ini saja, barang & harga, vendor, dan daftar lapangan.
@@ -49,7 +50,14 @@ export default function WarehouseDetail() {
   const setTab = (v) => setParams(v === 'stok' ? {} : { tab: v }, { replace: true })
 
   const removeWarehouse = async () => {
-    if (!window.confirm(`Hapus gudang "${warehouse.name}"?`)) return
+    const ok = await confirmDialog({
+      title: 'Hapus gudang?',
+      message: <>Gudang <b className="font-semibold text-slate-800">{warehouse.name}</b> akan dihapus. Tindakan ini tidak bisa dibatalkan.</>,
+      tone: 'danger',
+      icon: 'trash',
+      confirmText: 'Ya, hapus gudang',
+    })
+    if (!ok) return
     setPageError('')
     try {
       await api.delete(`/locations/${warehouse.id}`)

@@ -34,6 +34,20 @@ export default function StockPanel({ location, canAdjust = false }) {
   const [adjusting, setAdjusting] = useState(false)
   const [message, setMessage] = useState(null)
 
+  // Penyimpanan & peruntukan hanya dimiliki bahan: memilihnya otomatis mengubah jenis ke Bahan,
+  // dan memilih jenis Semua/Barang mengosongkannya (keduanya nonaktif saat jenis Barang).
+  const changeCategory = (v) => {
+    setCategory(v)
+    if (v !== 'bahan') {
+      setStorage('')
+      setPurpose('')
+    }
+  }
+  const changeBahanFilter = (setter) => (e) => {
+    setter(e.target.value)
+    if (e.target.value) setCategory('bahan')
+  }
+
   const loc = location?.id || ''
   const params = { location_id: loc, period, date, ...(period === 'custom' ? range : {}) }
   // Filter jenis/penyimpanan/peruntukan disaring di backend, jadi PDF/Excel ikut tersaring.
@@ -84,21 +98,21 @@ export default function StockPanel({ location, canAdjust = false }) {
             <Field label="Tanggal acuan"><DateInput value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} className={inputClass} /></Field>
           )}
           <Field label="Jenis">
-            <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputClass}>
+            <select value={category} onChange={(e) => changeCategory(e.target.value)} className={inputClass}>
               <option value="">Semua</option>
               <option value="bahan">Bahan</option>
               <option value="barang">Barang</option>
             </select>
           </Field>
           <Field label="Penyimpanan">
-            <select value={storage} onChange={(e) => setStorage(e.target.value)} className={inputClass}>
-              <option value="">Semua</option>
+            <select value={storage} onChange={changeBahanFilter(setStorage)} disabled={category === 'barang'} title={category === 'barang' ? 'Hanya untuk bahan' : undefined} className={inputClass}>
+              <option value="">{category === 'barang' ? 'Khusus bahan' : 'Semua'}</option>
               {STORAGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </Field>
           <Field label="Peruntukan">
-            <select value={purpose} onChange={(e) => setPurpose(e.target.value)} className={inputClass}>
-              <option value="">Semua</option>
+            <select value={purpose} onChange={changeBahanFilter(setPurpose)} disabled={category === 'barang'} title={category === 'barang' ? 'Hanya untuk bahan' : undefined} className={inputClass}>
+              <option value="">{category === 'barang' ? 'Khusus bahan' : 'Semua'}</option>
               {PURPOSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </Field>

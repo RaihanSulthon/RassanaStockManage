@@ -8,6 +8,7 @@ import { useApi, useDebounced } from '../../lib/hooks'
 import { NATURES, PURPOSES, STORAGES } from '../../lib/items'
 import { canManageWarehouse, isPrivileged } from '../../lib/roles'
 import { toast } from '../../lib/toast'
+import { confirmDialog } from '../../lib/dialog'
 
 const emptyForm = (category) => ({
   category, name: '', brand: '', origin: 'lokal', storage: '', nature: '', purpose: '', unit: '',
@@ -60,6 +61,29 @@ export default function ItemsTab({ warehouse, onChanged }) {
   const [pageError, setPageError] = useState('')
   const filtered = !!(q || category || storage || purpose)
 
+  // Penyimpanan & peruntukan hanya dimiliki bahan, jadi ketiga filter saling terkait:
+  // - memilih penyimpanan/peruntukan otomatis mengubah jenis menjadi Bahan
+  // - memilih Semua/Barang mengosongkan penyimpanan & peruntukan (filter itu disembunyikan saat Barang)
+  const changeCategory = (v) => {
+    setCategory(v)
+    if (v !== 'bahan') {
+      setStorage('')
+      setPurpose('')
+    }
+  }
+  const changeBahanFilter = (setter) => (e) => {
+    setter(e.target.value)
+    if (e.target.value) setCategory('bahan')
+  }
+  const resetFilters = () => {
+    setSearch('')
+    changeCategory('')
+  }
+  const filterSelect = (active) =>
+    `w-full rounded-lg border px-3 py-2 text-sm shadow-xs sm:w-auto sm:min-w-44 ${
+      active ? 'border-brand-300 bg-brand-50 font-medium text-brand-700' : 'border-slate-300 bg-white text-slate-700'
+    }`
+
   const open = (row) => {
     setForm(row ? toForm(row) : emptyForm(category || 'bahan'))
     setErrors({})
@@ -90,7 +114,14 @@ export default function ItemsTab({ warehouse, onChanged }) {
   }
 
   const remove = async (row) => {
-    if (!window.confirm(`Hapus "${row.label}" dari Gudang ${warehouse.name}?`)) return
+    const ok = await confirmDialog({
+      title: 'Hapus barang?',
+      message: <><b className="font-semibold text-slate-800">{row.label}</b> akan dihapus dari Gudang {warehouse.name}.</>,
+      tone: 'danger',
+      icon: 'trash',
+      confirmText: 'Ya, hapus',
+    })
+    if (!ok) return
     setPageError('')
     try {
       await api.delete(`/items/${row.id}`)
@@ -159,15 +190,25 @@ export default function ItemsTab({ warehouse, onChanged }) {
     <Card>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <SearchInput placeholder="Cari barang..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full sm:w-72" />
-        <Segmented options={[['', 'Semua'], ['bahan', 'Bahan'], ['barang', 'Barang']]} value={category} onChange={setCategory} />
-        <select value={storage} onChange={(e) => setStorage(e.target.value)} className={`${inputClass} w-auto`} aria-label="Penyimpanan">
-          <option value="">Semua penyimpanan</option>
-          {STORAGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-        <select value={purpose} onChange={(e) => setPurpose(e.target.value)} className={`${inputClass} w-auto`} aria-label="Peruntukan">
-          <option value="">Semua peruntukan</option>
-          {PURPOSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
+        <Segmented options={[['', 'Semua'], ['bahan', 'Bahan'], ['barang', 'Barang']]} value={category} onChange={changeCategory} />
+        {category !== 'barang' && (
+          <>
+            <select value={storage} onChange={changeBahanFilter(setStorage)} className={filterSelect(storage)} aria-label="Penyimpanan bahan">
+              <option value="">Semua penyimpanan</option>
+              {STORAGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+            <select value={purpose} onChange={changeBahanFilter(setPurpose)} className={filterSelect(purpose)} aria-label="Peruntukan bahan">
+              <option value="">Semua peruntukan</option>
+              {PURPOSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </>
+        )}
+        {filtered && (
+          <button type="button" onClick={resetFilters} className="inline-flex items-center gap-1 text-sm link">
+            <Icon name="x" className="h-4 w-4" strokeWidth={2} />
+            Reset filter
+          </button>
+        )}
         {canManage && (
           <Button size="sm" className="ml-auto" onClick={() => open(null)}>
             <Icon name="plus" className="h-4 w-4" strokeWidth={2.25} />
@@ -175,7 +216,6 @@ export default function ItemsTab({ warehouse, onChanged }) {
           </Button>
         )}
       </div>
-      {(storage || purpose) && <p className="mb-3 text-xs text-slate-500">Penyimpanan & peruntukan hanya berlaku untuk bahan, jadi barang tidak ikut ditampilkan.</p>}
 
       <Alert>{error || pageError}</Alert>
       {canManage && !loading && rows.length === 0 && !filtered ? (

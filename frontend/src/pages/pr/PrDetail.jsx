@@ -176,7 +176,7 @@ export default function PrDetail() {
             {can.submit && (
               <>
                 <span className="mr-auto text-sm text-slate-500">Pastikan data sudah benar. Klik Edit di atas jika masih perlu diubah.</span>
-                <Button disabled={busy} onClick={() => d.action('submit', 'submit', { confirm: 'Kirim PR ke Purchasing? Setelah dikirim, PR tidak bisa diubah lagi.', ok: 'PR terkirim ke Purchasing.' })}>
+                <Button disabled={busy} onClick={() => d.action('submit', 'submit', { confirm: { title: 'Kirim PR ke Purchasing?', message: 'Setelah dikirim, PR tidak bisa diubah lagi.', icon: 'mail', confirmText: 'Ya, kirim' }, ok: 'PR terkirim ke Purchasing.' })}>
                   {d.busy === 'submit' ? 'Mengirim...' : 'Kirim ke Purchasing'}
                 </Button>
               </>

@@ -7,6 +7,7 @@ import { toast } from '../lib/toast'
 import { initials } from '../lib/format'
 import { Icon } from '../components/icons'
 import { Alert, Button, Card, EmptyState, Field, Loading, Modal, PageHeader, SearchInput, inputClass, selectSmClass, thClass } from '../components/ui'
+import { alertDialog, confirmDialog } from '../lib/dialog'
 
 // Warna label role (hanya tampilan)
 const ROLE_STYLE = {
@@ -121,13 +122,23 @@ export default function Users() {
   }
 
   const handleDelete = async (u) => {
-    if (!window.confirm(`Hapus user "${u.name}"?`)) return
+    const ok = await confirmDialog({
+      title: 'Hapus user?',
+      message: <>Akun <b className="font-semibold text-slate-800">{u.name}</b> ({u.email}) akan dihapus dan tidak bisa login lagi.</>,
+      tone: 'danger',
+      icon: 'trash',
+      confirmText: 'Ya, hapus user',
+    })
+    if (!ok) return
     try {
       await api.delete(`/users/${u.id}`)
       toast(`User "${u.name}" dihapus.`)
       fetchUsers()
     } catch (err) {
-      alert(err.response?.data?.errors?.role?.[0] || err.response?.data?.errors?.user?.[0] || err.response?.data?.message || 'Gagal menghapus user.')
+      alertDialog({
+        title: 'User tidak bisa dihapus',
+        message: err.response?.data?.errors?.role?.[0] || err.response?.data?.errors?.user?.[0] || err.response?.data?.message || 'Gagal menghapus user.',
+      })
     }
   }
 

@@ -221,6 +221,11 @@
     cursor: pointer;
   }
 
+  /* Halaman di belakang dialog konfirmasi tidak ikut ter-scroll */
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;

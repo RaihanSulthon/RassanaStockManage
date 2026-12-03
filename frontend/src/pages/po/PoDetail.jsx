@@ -13,6 +13,7 @@ import PaymentSection from './PaymentSection'
 import ReceiveModal from './ReceiveModal'
 import { toast } from '../../lib/toast'
 import DateInput from '../../components/DateInput'
+import { promptDialog } from '../../lib/dialog'
 
 const emptyForm = () => ({ vendor_id: '', order_date: todayISO(), expected_date: '', note: '', rows: [newLine()] })
 const toForm = (d) => ({
@@ -88,13 +89,29 @@ export default function PoDetail() {
   const docLine = (itemId) => doc?.items?.find((i) => i.item_id === Number(itemId))
   const onError = (t) => d.setMessage({ kind: 'error', text: t })
 
-  const reject = () => {
-    const note = window.prompt('Tuliskan hal yang perlu direvisi oleh Purchasing:')
+  const reject = async () => {
+    const note = await promptDialog({
+      title: 'Minta revisi PO?',
+      message: 'PO akan dikembalikan ke Purchasing untuk diperbaiki.',
+      label: 'Hal yang perlu direvisi',
+      placeholder: 'mis. harga beras terlalu tinggi, mohon cek ulang ke vendor',
+      tone: 'warning',
+      icon: 'pencil',
+      confirmText: 'Kembalikan ke Purchasing',
+    })
     if (note === null) return
     d.action('reject', 'reject', { body: { note }, ok: 'PO dikembalikan ke Purchasing untuk revisi.' })
   }
-  const close = () => {
-    const note = window.prompt('Alasan PO ditutup (mis. vendor tidak bisa mengirim sisa barang):')
+  const close = async () => {
+    const note = await promptDialog({
+      title: 'Tutup PO?',
+      message: 'PO yang ditutup tidak bisa menerima barang lagi dari vendor.',
+      label: 'Alasan PO ditutup',
+      placeholder: 'mis. vendor tidak bisa mengirim sisa barang',
+      tone: 'danger',
+      icon: 'lock',
+      confirmText: 'Tutup PO',
+    })
     if (note === null) return
     d.action('close', 'close', { body: { note }, ok: 'PO ditutup.' })
   }
@@ -227,17 +244,17 @@ export default function PoDetail() {
         {!editable && !isNew && (can.submit || can.approve || can.send || can.receive || can.close) && (
           <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
             {can.submit && (
-              <Button disabled={busy} onClick={() => d.action('submit', 'submit', { confirm: 'Kirim Surat PO ke Finance untuk validasi & verifikasi?', ok: 'PO terkirim ke Finance.' })}>
+              <Button disabled={busy} onClick={() => d.action('submit', 'submit', { confirm: { title: 'Kirim PO ke Finance?', message: 'Finance akan memvalidasi dan menyetujui PO ini. Selama menunggu approval, PO tidak bisa diubah.', icon: 'mail', confirmText: 'Ya, kirim ke Finance' }, ok: 'PO terkirim ke Finance.' })}>
                 {doc.status === 'revision' ? 'Kirim Ulang ke Finance' : 'Kirim ke Finance untuk Approval'}
               </Button>
             )}
             {can.approve && (
               <>
                 <Button variant="danger" disabled={busy} onClick={reject}>Minta Revisi</Button>
-                <Button variant="success" disabled={busy} onClick={() => d.action('approve', 'approve', { confirm: 'Setujui PO ini? Purchasing & gudang akan diberi notifikasi.', ok: 'PO disetujui.' })}>Setujui PO</Button>
+                <Button variant="success" disabled={busy} onClick={() => d.action('approve', 'approve', { confirm: { title: 'Setujui PO ini?', message: 'Purchasing dan gudang akan diberi notifikasi, lalu PO bisa dikirim ke vendor.', tone: 'success', icon: 'checkCircle', confirmText: 'Ya, setujui' }, ok: 'PO disetujui.' })}>Setujui PO</Button>
               </>
             )}
-            {can.send && <Button disabled={busy} onClick={() => d.action('send', 'send', { confirm: 'Tandai PO sudah dikirim ke vendor?', ok: 'PO ditandai sudah dikirim ke vendor.' })}>Tandai Sudah Dikirim ke Vendor</Button>}
+            {can.send && <Button disabled={busy} onClick={() => d.action('send', 'send', { confirm: { title: 'Tandai PO sudah dikirim ke vendor?', message: 'Setelah ditandai, gudang bisa mencatat penerimaan barang dari vendor.', icon: 'mail', confirmText: 'Ya, sudah dikirim' }, ok: 'PO ditandai sudah dikirim ke vendor.' })}>Tandai Sudah Dikirim ke Vendor</Button>}
             {can.close && <Button variant="secondary" disabled={busy} onClick={close}>Tutup PO</Button>}
             {can.receive && <Button variant="success" disabled={busy} onClick={() => setReceiving(true)}>Catat Penerimaan Barang</Button>}
           </div>

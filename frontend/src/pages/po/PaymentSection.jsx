@@ -5,6 +5,7 @@ import api from '../../lib/api'
 import { errorMessage, formatDate, formatMoney, todayISO } from '../../lib/format'
 import { toast } from '../../lib/toast'
 import DateInput from '../../components/DateInput'
+import { confirmDialog } from '../../lib/dialog'
 
 const METHODS = { transfer: 'Transfer Bank', tunai: 'Tunai', lainnya: 'Lainnya' }
 
@@ -19,7 +20,15 @@ export default function PaymentSection({ po, onChanged }) {
   const diff = Math.round(((s.invoice_total || 0) - (s.received_value || 0)) * 100) / 100
 
   const remove = async (p) => {
-    if (!window.confirm(`Hapus data pembayaran ${p.number}?`)) return
+    const ok = await confirmDialog({
+      title: 'Hapus data pembayaran?',
+      message: 'Data tagihan yang sudah disiapkan akan dihapus.',
+      details: [['No. pembayaran', p.number], ['No. tagihan', p.invoice_number], ['Nominal', formatMoney(p.invoice_amount)]],
+      tone: 'danger',
+      icon: 'trash',
+      confirmText: 'Ya, hapus',
+    })
+    if (!ok) return
     try {
       await api.delete(`/payments/${p.id}`)
       onChanged()
@@ -188,10 +197,26 @@ function PaymentModal({ po, modal, onClose, onDone }) {
   const isTransfer = paying && form.method === 'transfer'
 
   const submit = async () => {
-    const toText = isTransfer && form.destination_account_number
-      ? `\nKe: ${form.destination_bank} ${form.destination_account_number}${form.destination_account_name ? ` a.n. ${form.destination_account_name}` : ''}`
-      : ''
-    if (paying && !window.confirm(`Lakukan pembayaran ${formatMoney(p.invoice_amount)} untuk tagihan ${p.invoice_number}?${toText}`)) return
+    if (paying) {
+      const ok = await confirmDialog({
+        title: 'Konfirmasi pembayaran',
+        message: 'Pastikan data di bawah sudah benar. Setelah dibayar, data pembayaran tidak bisa diubah lagi.',
+        details: [
+          ['No. tagihan', p.invoice_number],
+          ['Nominal', formatMoney(p.invoice_amount)],
+          ['Metode', METHODS[form.method] || form.method],
+          ['Tanggal bayar', formatDate(form.paid_date)],
+          isTransfer && form.destination_account_number && [
+            'Tujuan',
+            `${form.destination_bank} ${form.destination_account_number}${form.destination_account_name ? ` a.n. ${form.destination_account_name}` : ''}`,
+          ],
+        ],
+        tone: 'success',
+        icon: 'wallet',
+        confirmText: 'Ya, bayar sekarang',
+      })
+      if (!ok) return
+    }
     setBusy(true)
     setErrors({})
     setError('')

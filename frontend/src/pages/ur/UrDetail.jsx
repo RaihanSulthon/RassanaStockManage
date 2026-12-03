@@ -157,7 +157,7 @@ export default function UrDetail() {
             {can.submit && (
               <>
                 <span className="mr-auto text-sm text-slate-500">Pastikan data sudah benar. Klik Edit di atas jika masih perlu diubah.</span>
-                <Button disabled={busy} onClick={() => d.action('submit', 'submit', { confirm: 'Kirim UR ke Logistic gudang? Setelah dikirim, UR tidak bisa diubah lagi.', ok: 'UR terkirim ke Logistic.' })}>
+                <Button disabled={busy} onClick={() => d.action('submit', 'submit', { confirm: { title: 'Kirim UR ke Logistic?', message: 'Logistic gudang akan memproses permintaan ini. Setelah dikirim, UR tidak bisa diubah lagi.', icon: 'mail', confirmText: 'Ya, kirim' }, ok: 'UR terkirim ke Logistic.' })}>
                   {d.busy === 'submit' ? 'Mengirim...' : 'Kirim ke Logistic'}
                 </Button>
               </>
