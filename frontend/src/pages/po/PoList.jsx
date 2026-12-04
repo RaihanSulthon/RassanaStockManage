@@ -25,7 +25,7 @@ export default function PoList() {
   const statuses = user.role === 'logistic' ? ALL.slice(3) : user.role === 'purchasing' ? ALL : ALL.slice(1)
 
   const subtitle = {
-    purchasing: 'Buat PO dari PR, tentukan vendor & harga, kirim ke Finance untuk approval, lalu kirim ke vendor.',
+    purchasing: 'Buat PO dari PR, pilih vendor (harga mengikuti master barang dari Admin), kirim ke Finance untuk approval, lalu kirim ke vendor.',
     finance: 'Validasi & verifikasi PO dari Purchasing, lalu proses pembayaran setelah barang diterima gudang.',
     logistic: 'PO yang sudah disetujui. Cek barang datang sesuai surat jalan & PO, lalu catat penerimaannya.',
   }[user.role]

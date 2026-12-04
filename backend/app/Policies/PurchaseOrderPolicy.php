@@ -41,7 +41,7 @@ class PurchaseOrderPolicy
     }
 
     /**
-     * Purchasing mengubah vendor, tanggal & harga selama draft/revisi (barang & jumlah terkunci sesuai PR).
+     * Purchasing mengubah vendor & tanggal selama draft/revisi (barang & jumlah terkunci sesuai PR; harga selalu harga master).
      * Finance mengubah barang & jumlah saat PO menunggu approval.
      */
     public function update(User $actor, PurchaseOrder $po): bool

@@ -69,7 +69,6 @@ const toPayload = (f) => ({
     .map((r) => ({
       item_id: r.item_id,
       quantity: r.quantity,
-      unit_price: r.unit_price,
       note: r.note || null,
     })),
 });
@@ -123,7 +122,6 @@ export default function PoDetail() {
     }).data?.data || [];
   useEffect(() => {
     if (!pr || !items.length) return;
-    const price = Object.fromEntries(items.map((i) => [i.id, i.price]));
     setForm((f) => ({
       ...f,
       note: f.note || `Berdasarkan ${pr.number}`,
@@ -131,7 +129,6 @@ export default function PoDetail() {
         newLine({
           item_id: i.item_id,
           quantity: String(i.quantity),
-          unit_price: price[i.item_id] != null ? String(price[i.item_id]) : "",
           note: i.note || "",
         }),
       ),
@@ -177,11 +174,14 @@ export default function PoDetail() {
   // Barang & jumlah dari PR hanya boleh diubah Finance; Finance tidak mengubah vendor/tanggal/harga barang lama.
   const linesEditable = editable && !isNew && !!can.update_lines;
   const headerEditable = editable && !linesEditable;
-  const priceEditable = (r) =>
-    editable && (!linesEditable || !docLine(r.item_id));
+  // Harga selalu harga master barang (diisi Admin) dan tidak bisa diubah di PO.
+  // Saat mengisi/mengedit, tampilkan harga master terkini (BE memakai harga itu saat menyimpan);
+  // selain itu tampilkan harga yang tersimpan di PO.
+  const rowPrice = (r) =>
+    editable ? (byId[r.item_id]?.price ?? null) : Number(r.unit_price);
   const busy = d.busy !== "";
   const total = form.rows.reduce(
-    (s, r) => s + (Number(r.quantity) || 0) * (Number(r.unit_price) || 0),
+    (s, r) => s + (Number(r.quantity) || 0) * (rowPrice(r) || 0),
     0,
   );
   const docLine = (itemId) =>
@@ -225,50 +225,30 @@ export default function PoDetail() {
           {
             label: "Harga satuan",
             className: "w-40",
-            render: (r, i) =>
-              priceEditable(r) ? (
-                <>
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={r.unit_price ?? ""}
-                    onChange={(e) =>
-                      setForm((f) => ({
-                        ...f,
-                        rows: f.rows.map((x) =>
-                          x.key === r.key
-                            ? { ...x, unit_price: e.target.value }
-                            : x,
-                        ),
-                      }))
-                    }
-                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm shadow-xs"
-                    placeholder="0"
-                  />
-                  {d.errors[`items.${i}.unit_price`] && (
-                    <p className="mt-1 text-xs text-red-600">
-                      {d.errors[`items.${i}.unit_price`][0]}
-                    </p>
-                  )}
-                  {byId[r.item_id]?.price != null &&
-                    Number(r.unit_price) !== byId[r.item_id].price && (
-                      <p className="mt-1 text-xs text-slate-400">
-                        Master: {formatMoney(byId[r.item_id].price)}
-                      </p>
-                    )}
-                </>
-              ) : (
-                formatMoney(r.unit_price)
-              ),
+            render: (r, i) => (
+              <>
+                {!r.item_id ? (
+                  <span className="text-slate-400">—</span>
+                ) : rowPrice(r) == null ? (
+                  <span className="font-medium text-amber-600">
+                    Belum diisi Admin
+                  </span>
+                ) : (
+                  formatMoney(rowPrice(r))
+                )}
+                {d.errors[`items.${i}.unit_price`] && (
+                  <p className="mt-1 text-xs text-red-600">
+                    {d.errors[`items.${i}.unit_price`][0]}
+                  </p>
+                )}
+              </>
+            ),
           },
           {
             label: "Subtotal",
             className: "text-right whitespace-nowrap",
             render: (r) =>
-              formatMoney(
-                (Number(r.quantity) || 0) * (Number(r.unit_price) || 0),
-              ),
+              formatMoney((Number(r.quantity) || 0) * (rowPrice(r) || 0)),
           },
         ]
       : []),
@@ -479,14 +459,15 @@ export default function PoDetail() {
           (linesEditable ? (
             <Alert kind="info">
               Anda dapat mengubah, menambah, atau menghapus barang dan jumlah.
-              Harga barang yang sudah ada tetap harga dari Purchasing; isi harga
-              untuk barang baru.
+              Harga satuan mengikuti harga master barang dari Admin dan tidak
+              dapat diubah.
             </Alert>
           ) : (
             <Alert kind="info">
               Jenis barang dan jumlah mengikuti PR dan tidak dapat diubah.
               Perubahan barang/jumlah hanya dapat dilakukan oleh Finance saat
-              approval PO.
+              approval PO. Harga satuan mengikuti harga master barang dari Admin
+              dan tidak dapat diubah.
             </Alert>
           ))}
 

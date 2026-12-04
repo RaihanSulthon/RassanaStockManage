@@ -11,6 +11,7 @@ use App\Enums\Role;
 use App\Http\Controllers\Concerns\PresentsDocuments;
 use App\Models\ExcessDelivery;
 use App\Models\GoodsReceipt;
+use App\Models\Item;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
 use App\Models\User;
@@ -28,7 +29,8 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * PO: Purchasing membuat dari PR (barang & jumlah terkunci) + menentukan harga
+ * PO: Purchasing membuat dari PR (barang & jumlah terkunci) + memilih vendor & tanggal.
+ * Harga satuan selalu harga master barang (diisi Admin); tidak ada role yang bisa mengubahnya di PO.
  * -> Finance boleh mengubah barang & jumlah, lalu approve/tolak (revisi)
  * -> Purchasing kirim ke vendor -> Logistic mencatat penerimaan di gudang (bisa bertahap).
  */
@@ -89,6 +91,7 @@ class PurchaseOrderController extends Controller
         }
         LineItems::assertSameItems($pr->items, $data['items'], self::LOCKED_LINES);
         $this->assertWarehouse($data, $pr->warehouse_id);
+        $data['items'] = $this->priced($data['items']);
 
         $po = DB::transaction(function () use ($data, $pr, $actor) {
             $po = PurchaseOrder::create([
@@ -126,21 +129,19 @@ class PurchaseOrderController extends Controller
             $byFinance = $actor->can('updateLines', $po);
 
             if ($byFinance) {
-                // Finance hanya mengubah barang & jumlah: data PO lain tetap, harga barang lama tetap harga Purchasing.
-                $oldPrice = $oldLines->pluck('unit_price', 'item_id');
+                // Finance hanya mengubah barang & jumlah: data PO lain tetap.
                 $data = [
                     ...$data,
                     'vendor_id' => $po->vendor_id,
                     'order_date' => $po->order_date->toDateString(),
                     'expected_date' => $po->expected_date?->toDateString(),
                     'note' => $po->note,
-                    'items' => array_map(fn ($l) => $oldPrice->has($l['item_id'])
-                        ? [...$l, 'unit_price' => $oldPrice[$l['item_id']]] : $l, $data['items']),
                 ];
             } else {
                 LineItems::assertSameItems($oldLines, $data['items'], self::LOCKED_LINES);
             }
             $this->assertWarehouse($data, $po->warehouse_id, $po->vendor_id);
+            $data['items'] = $this->priced($data['items']);
 
             $changes = LineItems::diff($oldLines, $data['items']);
             if ((int) $data['vendor_id'] !== $po->vendor_id) {
@@ -612,11 +613,33 @@ class PurchaseOrderController extends Controller
             'expected_date' => ['nullable', 'date', 'after_or_equal:order_date'],
             'note' => ['nullable', 'string', 'max:1000'],
         ], ['vendor_id.required' => 'Pilih vendor.', 'vendor_id.exists' => 'Vendor tidak ditemukan atau tidak aktif.']);
-        $data['items'] = LineItems::validate($request, [
-            'unit_price' => ['required', 'numeric', 'min:0', 'max:9999999999999'],
-        ]);
+        // Harga tidak diterima dari request: selalu diambil dari master barang lewat priced().
+        $data['items'] = LineItems::validate($request);
 
         return $data;
+    }
+
+    /**
+     * Pasang harga satuan dari master barang (hanya Admin yang menentukan harga).
+     * Barang yang harganya belum diisi Admin tidak bisa dimasukkan ke PO.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     * @return array<int, array<string, mixed>>
+     */
+    private function priced(array $items): array
+    {
+        $master = Item::whereIn('id', array_column($items, 'item_id'))->get(['id', 'name', 'brand', 'price'])->keyBy('id');
+        foreach ($items as $i => $line) {
+            $item = $master[$line['item_id']];
+            if ($item->price === null) {
+                throw ValidationException::withMessages(["items.{$i}.unit_price" => [
+                    "Harga {$item->label} belum diisi. Minta Admin melengkapi harga di menu Gudang → Barang.",
+                ]]);
+            }
+            $items[$i]['unit_price'] = $item->price;
+        }
+
+        return $items;
     }
 
     /** Barang harus milik gudang PO dan vendor harus melayani gudang itu (vendor lama di PO tetap boleh). */

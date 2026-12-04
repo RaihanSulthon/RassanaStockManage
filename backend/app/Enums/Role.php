@@ -8,14 +8,14 @@ namespace App\Enums;
  *  - Operation1 (lapangan)       : pantau UR, terima barang dari gudang, pemakaian harian, lihat stok lapangan yang ditugaskan.
  *  - Logistic (gudang)           : evaluasi UR, PR, terima barang vendor (maks. sisa PO), berita acara kelebihan barang,
  *                                  kirim ke lapangan, tindak lanjut selisih kiriman, lihat stok gudang yang ditugaskan.
- *  - Purchasing                  : validasi PR, PO + harga PO (barang & jumlah terkunci sesuai PR), vendor.
+ *  - Purchasing                  : validasi PR, PO (barang & jumlah terkunci sesuai PR; harga dari master, tidak bisa diubah), vendor.
  *  - Finance                     : ubah barang & jumlah PO, approval PO, pembayaran ke vendor (termasuk hutang kelebihan barang).
  *  - Admin                       : kelola user & lokasi, kelola barang/bahan + harga, ubah stok manual, approve berita acara
  *                                  kelebihan barang, tutup PO (darurat), lihat semua data.
  *  User & Operation1 tidak bisa melihat stok gudang sama sekali.
  *  Kontrol stok & master barang sepenuhnya di Admin: Ubah Stok (gudang & lapangan), tambah/ubah/hapus
  *  barang & bahan (termasuk stok awal) dan harga barang hanya Admin. Role lain hanya melihat
- *  (Purchasing/Finance termasuk harga).
+ *  (Purchasing/Finance termasuk harga). Harga di PO selalu harga master barang; tidak ada role yang bisa mengubahnya.
  *  Role lain, stok berubah otomatis lewat dokumen: gudang lewat penerimaan vendor (+) dan pengiriman (-);
  *  lapangan lewat terima kiriman gudang (+) dan pemakaian harian (-).
  */
