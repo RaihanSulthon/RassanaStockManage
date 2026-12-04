@@ -194,7 +194,8 @@ class StockController extends Controller
      *  - mode "subtract" : quantity = jumlah yang dikurangi.
      *  - mode "set"      : quantity = jumlah fisik sebenarnya (stock opname); sistem mencatat selisihnya.
      *
-     * Gudang  : Admin/Purchasing/Finance, atau Logistic di gudang yang ditugaskan.
+     * Gudang  : hanya Admin/Purchasing/Finance. Logistic tidak bisa mengubah stok gudang manual;
+     *           stok gudang berubah otomatis lewat penerimaan vendor (+) dan pengiriman ke lapangan (-).
      * Lapangan: Admin/Purchasing/Finance, atau Operation1/User di lapangan yang ditugaskan.
      *           Stok lapangan hanya boleh BERTAMBAH lewat kiriman gudang, jadi di lapangan
      *           tidak ada "tambah" dan hitung fisik tidak boleh melebihi stok sistem.

@@ -32,5 +32,7 @@ export const isPrivileged = (role) => ['admin', 'purchasing', 'finance'].include
 // Role lapangan: tidak pernah melihat stok gudang
 export const isFieldRole = (role) => ['operation1', 'user'].includes(role)
 
-// Boleh mengubah stok/barang gudang (Logistic hanya gudang yang ditugaskan; dicek ulang di BE)
+// Boleh mengelola master barang gudang (Logistic hanya gudang yang ditugaskan; dicek ulang di BE).
+// Bukan untuk ubah stok: ubah stok gudang manual hanya isPrivileged; bagi Logistic stok berubah
+// otomatis lewat penerimaan vendor & pengiriman ke lapangan.
 export const canManageWarehouse = (role) => isPrivileged(role) || role === 'logistic'
