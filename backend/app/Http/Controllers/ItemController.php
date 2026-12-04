@@ -24,7 +24,8 @@ use Illuminate\Validation\ValidationException;
  * Barang & bahan milik satu gudang (lapangan memakai barang milik gudang induknya).
  * Semua role bisa melihat barang di lokasi yang boleh ia lihat, tetapi harga hanya untuk
  * Purchasing/Finance/Admin dan min/max hanya untuk role gudang ke atas (bukan Operation1/User).
- * Tambah/ubah: Purchasing/Finance/Admin (semua gudang) dan Logistic (gudang yang ditugaskan, tanpa harga).
+ * Tambah, ubah (termasuk harga), dan hapus barang: hanya Admin. Stok awal diisi saat menambah.
+ * Role lain hanya melihat (Purchasing/Finance termasuk harga).
  */
 class ItemController extends Controller
 {
@@ -62,10 +63,10 @@ class ItemController extends Controller
         ], ['warehouse_id.required' => 'Pilih gudang.', 'warehouse_id.exists' => 'Gudang tidak ditemukan.']);
 
         $warehouseId = (int) $request->input('warehouse_id');
-        $this->authorizeWarehouse($request->user(), $warehouseId);
+        $this->authorizeAdmin($request->user());
 
         $data = $this->validated($request, $warehouseId);
-        $initial = (float) ($data['initial_stock'] ?? 0); // Logistic: selalu 0
+        $initial = (float) ($data['initial_stock'] ?? 0);
         unset($data['initial_stock']);
 
         // Stok awal dicatat sebagai mutasi "Saldo awal", sama seperti lewat Ubah Stok,
@@ -85,7 +86,7 @@ class ItemController extends Controller
 
     public function update(Request $request, Item $item): JsonResponse
     {
-        $this->authorizeWarehouse($request->user(), $item->warehouse_id);
+        $this->authorizeAdmin($request->user());
         $data = $this->validated($request, $item->warehouse_id, $item);
 
         if ($data['unit'] !== $item->unit && $this->isUsed($item)) {
@@ -99,7 +100,7 @@ class ItemController extends Controller
 
     public function destroy(Request $request, Item $item): JsonResponse
     {
-        $this->authorizeWarehouse($request->user(), $item->warehouse_id);
+        $this->authorizeAdmin($request->user());
         if ($this->isUsed($item)) {
             throw ValidationException::withMessages(['item' => ['Barang sudah dipakai di stok/dokumen. Nonaktifkan saja.']]);
         }
@@ -110,13 +111,12 @@ class ItemController extends Controller
     }
 
     /**
-     * Isian wajib: nama, brand, asal, jenis, satuan, min & max, dan harga (hanya untuk
-     * Purchasing/Finance/Admin; Logistic tidak mengisi harga). Bahan juga wajib
-     * penyimpanan, sifat, dan peruntukan; untuk Barang ketiganya selalu dikosongkan.
+     * Isian wajib (hanya Admin yang mengisi): nama, brand, asal, jenis, satuan, min & max, dan harga,
+     * plus stok awal saat menambah. Bahan juga wajib penyimpanan, sifat, dan peruntukan;
+     * untuk Barang ketiganya selalu dikosongkan.
      */
     private function validated(Request $request, int $warehouseId, ?Item $item = null): array
     {
-        $canPrice = $request->user()->role->isPrivileged();
         $bahan = 'required_if:category,'.ItemCategory::Bahan->value;
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
@@ -129,14 +129,12 @@ class ItemController extends Controller
             'unit' => ['required', 'string', 'max:30'],
             'min_stock' => ['required', 'numeric', 'min:0', 'max:99999999'],
             'max_stock' => ['required', 'numeric', 'min:0', 'max:99999999'],
-            'price' => [$canPrice ? 'required' : 'nullable', 'numeric', 'min:0', 'max:9999999999999'],
+            'price' => ['required', 'numeric', 'min:0', 'max:9999999999999'],
             'note' => ['nullable', 'string', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
             // Quantity (stok awal) hanya saat menambah; divalidasi bersama isian lain agar semua error tampil sekaligus.
-            // Logistic tidak boleh mengisinya: stok gudang hanya berubah lewat penerimaan vendor & pengiriman.
-            ...($item ? [] : ['initial_stock' => $canPrice ? ['required', 'numeric', 'min:0', 'max:99999999'] : ['prohibited']]),
+            ...($item ? [] : ['initial_stock' => ['required', 'numeric', 'min:0', 'max:99999999']]),
         ], [
-            'initial_stock.prohibited' => 'Logistic tidak bisa mengisi stok awal. Stok gudang bertambah otomatis saat barang dari vendor diterima.',
             'initial_stock.required' => 'Isi quantity (stok yang ada sekarang). Isi 0 bila belum ada.',
             'initial_stock.min' => 'Quantity tidak boleh negatif.',
             'origin.required' => 'Pilih asal barang.',
@@ -184,22 +182,13 @@ class ItemController extends Controller
             throw ValidationException::withMessages(['brand' => ["{$data['name']} dengan brand {$data['brand']} sudah ada di gudang ini."]]);
         }
 
-        // Harga hanya diatur Purchasing/Finance/Admin; Logistic tidak bisa mengubahnya.
-        if (! $canPrice) {
-            unset($data['price']);
-        }
-
         return $data;
     }
 
-    /** Logistic hanya boleh mengelola barang di gudang yang ditugaskan kepadanya. */
-    private function authorizeWarehouse(User $actor, int $warehouseId): void
+    /** Master barang (tambah/ubah/hapus, termasuk harga & stok awal) hanya dikelola Admin. Dibatasi juga di route. */
+    private function authorizeAdmin(User $actor): void
     {
-        abort_unless(
-            $actor->role->isPrivileged() || ($actor->hasRole(Role::Logistic) && $actor->isAssignedTo($warehouseId)),
-            403,
-            'Anda hanya bisa mengelola barang di gudang yang ditugaskan.',
-        );
+        abort_unless($actor->hasRole(Role::Admin), 403, 'Barang dan bahan hanya bisa ditambah, diubah, atau dihapus oleh Admin.');
     }
 
     private function isUsed(Item $item): bool

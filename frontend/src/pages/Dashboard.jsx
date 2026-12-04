@@ -20,8 +20,9 @@ const GUIDE = {
     'Pantau stok lapangan di menu Stok Lapangan.',
   ],
   logistic: [
-    'Kelola barang & bahan gudang (nama, jenis, satuan, min/max) di menu Gudang.',
-    'Saat barang vendor datang: cek dengan surat jalan & PO, lalu catat penerimaannya di menu PO.',
+    'Lihat daftar barang & bahan gudang di menu Gudang. Penambahan dan perubahan barang dilakukan Admin.',
+    'Saat barang vendor datang: cek dengan surat jalan & PO, lalu catat penerimaannya di menu PO (maksimal sebesar sisa PO; bila kurang, PO tetap terbuka).',
+    'Kelebihan dari vendor: terima lewat berita acara (tanda tangan Anda lalu Admin; stok bertambah setelah disetujui), atau tandai menunggu diambil vendor.',
     'Evaluasi UR dari lapangan: kirim dari stok gudang, atau buat PR ke Purchasing.',
     'Kirim barang ke lapangan di menu Pengiriman ke Lapangan. Stok gudang langsung berkurang.',
     'Tindak lanjuti selisih kiriman (hilang / belum terkirim / tertinggal di perjalanan).',
@@ -31,15 +32,16 @@ const GUIDE = {
     'Terima PR dan validasi dengan data stok gudang & lapangan.',
     'Buat PO ke vendor beserta harga, lalu kirim ke Finance untuk approval.',
     'Revisi PO jika diminta Finance. Setelah disetujui, kirim PO ke vendor.',
-    'Kelola harga barang dan vendor.',
+    'Kelola vendor. Harga barang diatur Admin.',
+    'Pantau barang vendor yang kurang / lebih dari PO (info saja; diurus Logistic & Admin) di menu PO dan Kelebihan Barang.',
   ],
   finance: [
     'Validasi & verifikasi PO dari Purchasing: setujui atau minta revisi.',
     'Setelah barang diterima gudang, cek PO + surat jalan + data penerimaan.',
     'Siapkan pembayaran (catat tagihan vendor), lalu lakukan pembayaran.',
-    'Kelola harga barang bersama Purchasing.',
+    'Pantau barang vendor yang kurang / lebih dari PO (info saja; diurus Logistic & Admin). Kelebihan barang yang disetujui Admin otomatis menjadi tagihan baru untuk PO-nya (satu PO bisa punya beberapa tagihan): periksa lalu bayar dari halaman PO atau menu Pembayaran.',
   ],
-  admin: ['Buat gudang & lapangan di menu Gudang.', 'Kelola akun dan penugasan lokasi di Kelola User.', 'Pantau seluruh dokumen dan stok.'],
+  admin: ['Buat gudang & lapangan di menu Gudang.', 'Kelola akun dan penugasan lokasi di Kelola User.', 'Kelola barang & bahan beserta harganya, dan ubah stok bila perlu (hanya Admin).', 'Tanda tangani (setujui) atau tolak berita acara kelebihan barang dari gudang.', 'Tutup PO bila mendesak (hanya Admin).', 'Pantau seluruh dokumen dan stok.'],
 }
 
 export default function Dashboard() {

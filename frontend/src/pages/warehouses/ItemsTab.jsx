@@ -6,7 +6,7 @@ import api from '../../lib/api'
 import { UNITS, errorMessage, formatMoney, formatQty } from '../../lib/format'
 import { useApi, useDebounced } from '../../lib/hooks'
 import { NATURES, PURPOSES, STORAGES } from '../../lib/items'
-import { canManageWarehouse, isPrivileged } from '../../lib/roles'
+import { canManageItems, isPrivileged } from '../../lib/roles'
 import { toast } from '../../lib/toast'
 import { confirmDialog } from '../../lib/dialog'
 import Combobox from '../../components/Combobox'
@@ -143,15 +143,13 @@ function Switch({ checked, onChange, label, hint }) {
 /**
  * Barang & bahan milik gudang ini, dengan min/max dan harga acuan khusus gudang ini.
  * Form menyesuaikan jenis: Bahan punya isian tambahan Penyimpanan, Sifat, dan Peruntukan.
- * Kelola: Admin/Purchasing/Finance (dengan harga) dan Logistic gudang ini (tanpa harga).
+ * Tambah/ubah/hapus (termasuk harga & stok awal): hanya Admin.
+ * Role lain hanya melihat; Purchasing/Finance juga melihat kolom harga.
  */
 export default function ItemsTab({ warehouse, onChanged }) {
   const { user } = useAuth()
-  const canManage = canManageWarehouse(user.role)
-  const canPrice = isPrivileged(user.role)
-  // Stok awal hanya diisi Admin/Purchasing/Finance. Logistic menambah barang dengan stok 0;
-  // stok gudang lalu bertambah lewat penerimaan vendor dan berkurang lewat pengiriman ke lapangan.
-  const canSetStock = isPrivileged(user.role)
+  const canManage = canManageItems(user.role)
+  const canPrice = isPrivileged(user.role) // melihat harga
   const [search, setSearch] = useState('')
   const q = useDebounced(search.trim())
   const [category, setCategory] = useState('')
@@ -207,8 +205,7 @@ export default function ItemsTab({ warehouse, onChanged }) {
     setErrors({})
     try {
       const payload = { ...Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v === '' ? null : v])), warehouse_id: warehouse.id }
-      if (!canPrice) delete payload.price // harga diatur Purchasing/Finance/Admin
-      if (modal.id || !canSetStock) delete payload.initial_stock
+      if (modal.id) delete payload.initial_stock // stok awal hanya saat menambah
       if (form.category !== 'bahan') payload.storage = payload.nature = payload.purpose = null
       if (modal.id) await api.put(`/items/${modal.id}`, payload)
       else await api.post('/items', payload)
@@ -306,7 +303,7 @@ export default function ItemsTab({ warehouse, onChanged }) {
       {canManage && !loading && rows.length === 0 && !filtered ? (
         <EmptyState
           icon="box"
-          hint={canSetStock ? 'Quantity (stok saat ini) langsung diisi saat menambahkan barang atau bahan.' : 'Barang baru dimulai dengan stok 0. Stok bertambah saat barang dari vendor diterima.'}
+          hint='Quantity (stok saat ini) langsung diisi saat menambahkan barang atau bahan.'
         >
           Gudang ini belum punya barang atau bahan.{' '}
           <button className="link" onClick={() => open(null)}>Tambah yang pertama</button>.
@@ -491,18 +488,12 @@ export default function ItemsTab({ warehouse, onChanged }) {
                 )}
               </Field>
 
-              {!modal.id &&
-                (canSetStock ? (
-                  <Field label={req('Stok saat ini')} error={errors.initial_stock?.[0]}>
-                    {numberInput('initial_stock', { placeholder: '0', required: true })}
-                    <p className="mt-1.5 text-xs text-slate-500">Jumlah yang ada di gudang sekarang (isi 0 bila belum ada). Dicatat sebagai mutasi &quot;Saldo awal&quot;.</p>
-                  </Field>
-                ) : (
-                  <p className="flex items-start gap-2 rounded-lg bg-sky-50 px-3 py-2.5 text-xs leading-relaxed text-sky-800">
-                    <Icon name="info" className="mt-px h-4 w-4 shrink-0" strokeWidth={2} />
-                    Stok awal {noun.toLowerCase()} ini 0. Stok gudang bertambah otomatis saat barang dari vendor diterima, dan berkurang saat dikirim ke lapangan.
-                  </p>
-                ))}
+              {!modal.id && (
+                <Field label={req('Stok saat ini')} error={errors.initial_stock?.[0]}>
+                  {numberInput('initial_stock', { placeholder: '0', required: true })}
+                  <p className="mt-1.5 text-xs text-slate-500">Jumlah yang ada di gudang sekarang (isi 0 bila belum ada). Dicatat sebagai mutasi &quot;Saldo awal&quot;.</p>
+                </Field>
+              )}
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label={req('Stok minimal')} error={errors.min_stock?.[0]}>
@@ -514,30 +505,28 @@ export default function ItemsTab({ warehouse, onChanged }) {
               </div>
             </FormSection>
 
-            {canPrice && (
-              <FormSection icon="wallet" title="Harga" hint="Harga acuan khusus gudang ini. Hanya terlihat oleh Purchasing, Finance, dan Admin.">
-                <Field label={req('Harga satuan')} error={errors.price?.[0]}>
-                  <AddonInput
-                    prefix="Rp"
-                    suffix={unit ? `/ ${unit}` : undefined}
-                    type="number"
-                    min="0"
-                    step="any"
-                    inputMode="decimal"
-                    required
-                    value={form.price}
-                    onChange={set('price')}
-                    placeholder="0"
-                  />
-                  {form.price !== '' && Number(form.price) > 0 && (
-                    <p className="mt-1.5 text-xs text-slate-500">
-                      {formatMoney(form.price)}
-                      {unit ? ` per ${unit}` : ''}
-                    </p>
-                  )}
-                </Field>
-              </FormSection>
-            )}
+            <FormSection icon="wallet" title="Harga" hint="Harga acuan khusus gudang ini. Hanya diatur Admin; terlihat oleh Purchasing, Finance, dan Admin.">
+              <Field label={req('Harga satuan')} error={errors.price?.[0]}>
+                <AddonInput
+                  prefix="Rp"
+                  suffix={unit ? `/ ${unit}` : undefined}
+                  type="number"
+                  min="0"
+                  step="any"
+                  inputMode="decimal"
+                  required
+                  value={form.price}
+                  onChange={set('price')}
+                  placeholder="0"
+                />
+                {form.price !== '' && Number(form.price) > 0 && (
+                  <p className="mt-1.5 text-xs text-slate-500">
+                    {formatMoney(form.price)}
+                    {unit ? ` per ${unit}` : ''}
+                  </p>
+                )}
+              </Field>
+            </FormSection>
 
             <FormSection icon="pencil" title="Status & catatan">
               <Switch

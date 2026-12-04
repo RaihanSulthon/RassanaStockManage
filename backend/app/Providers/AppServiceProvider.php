@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\ExcessDelivery;
 use App\Models\GoodsReceipt;
 use App\Models\Payment;
 use App\Models\PurchaseOrder;
@@ -33,6 +34,7 @@ class AppServiceProvider extends ServiceProvider
             'purchase_requisition' => PurchaseRequisition::class,
             'purchase_order' => PurchaseOrder::class,
             'goods_receipt' => GoodsReceipt::class,
+            'excess_delivery' => ExcessDelivery::class,
             'transfer' => Transfer::class,
             'usage' => Usage::class,
             'payment' => Payment::class,

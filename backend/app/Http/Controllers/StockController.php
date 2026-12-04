@@ -7,11 +7,11 @@ use App\Enums\ItemPurpose;
 use App\Enums\ItemStorage;
 use App\Enums\LocationType;
 use App\Enums\MovementType;
+use App\Enums\Role;
 use App\Http\Controllers\Concerns\PresentsDocuments;
 use App\Models\Item;
 use App\Models\Location;
 use App\Models\StockMovement;
-use App\Models\User;
 use App\Support\DocumentExport;
 use App\Support\Fmt;
 use App\Support\LineItems;
@@ -194,14 +194,18 @@ class StockController extends Controller
      *  - mode "subtract" : quantity = jumlah yang dikurangi.
      *  - mode "set"      : quantity = jumlah fisik sebenarnya (stock opname); sistem mencatat selisihnya.
      *
-     * Gudang  : hanya Admin/Purchasing/Finance. Logistic tidak bisa mengubah stok gudang manual;
-     *           stok gudang berubah otomatis lewat penerimaan vendor (+) dan pengiriman ke lapangan (-).
-     * Lapangan: Admin/Purchasing/Finance, atau Operation1/User di lapangan yang ditugaskan.
-     *           Stok lapangan hanya boleh BERTAMBAH lewat kiriman gudang, jadi di lapangan
-     *           tidak ada "tambah" dan hitung fisik tidak boleh melebihi stok sistem.
+     * Hanya Admin (gudang maupun lapangan). Kontrol stok sepenuhnya ada di Admin; role lain tidak bisa
+     * mengubah stok manual dalam bentuk apa pun. Bagi mereka stok berubah otomatis lewat dokumen:
+     *  - Gudang  : penerimaan vendor (+) dan pengiriman ke lapangan (-) oleh Logistic.
+     *  - Lapangan: terima kiriman gudang (+) dan pemakaian harian (-) oleh Operation1/User.
+     * Stok lapangan hanya boleh BERTAMBAH lewat kiriman gudang, jadi di lapangan tidak ada "tambah"
+     * dan hitung fisik tidak boleh melebihi stok sistem (berlaku juga untuk Admin).
      */
     public function adjust(Request $request): JsonResponse
     {
+        abort_unless($request->user()->hasRole(Role::Admin), 403,
+            'Stok hanya bisa diubah manual oleh Admin. Stok gudang berubah otomatis lewat penerimaan barang vendor dan pengiriman ke lapangan; stok lapangan lewat penerimaan kiriman dan pemakaian harian.');
+
         $data = $request->validate([
             'location_id' => ['required', 'integer', 'exists:locations,id'],
             'mode' => ['required', Rule::in(['add', 'subtract', 'set'])],
@@ -219,7 +223,6 @@ class StockController extends Controller
         ]);
 
         $location = Location::findOrFail($data['location_id']);
-        $this->authorizeAdjust($request->user(), $location);
         LineItems::assertWarehouse($data['items'], $location->warehouseId());
         $isField = $location->type === LocationType::Field;
 
@@ -252,21 +255,6 @@ class StockController extends Controller
         });
 
         return response()->json(['message' => $changes ? "Stok {$location->name} diperbarui ({$changes} barang)." : 'Tidak ada perubahan stok.']);
-    }
-
-    private function authorizeAdjust(User $user, Location $location): void
-    {
-        if ($user->role->isPrivileged()) {
-            return;
-        }
-        // Stok gudang tidak bisa diubah manual oleh Logistic: hanya bertambah lewat penerimaan vendor
-        // dan berkurang lewat pengiriman ke lapangan.
-        $allowed = $location->type === LocationType::Field
-            && $user->role->isFieldRole() && $user->isAssignedTo($location->id);
-
-        abort_unless($allowed, 403, $location->type === LocationType::Warehouse
-            ? 'Stok gudang hanya bisa diubah manual oleh Admin, Purchasing, atau Finance. Stok gudang berubah otomatis lewat penerimaan barang vendor dan pengiriman ke lapangan.'
-            : 'Anda tidak punya akses untuk mengubah stok lapangan ini.');
     }
 
     // ---------------------------------------------------------------------

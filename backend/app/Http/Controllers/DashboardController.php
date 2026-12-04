@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ExcessStatus;
 use App\Enums\LocationType;
 use App\Enums\PaymentStatus;
 use App\Enums\PoStatus;
 use App\Enums\RequestStatus;
 use App\Enums\Role;
 use App\Enums\TransferStatus;
+use App\Models\ExcessDelivery;
 use App\Models\Item;
 use App\Models\Location;
 use App\Models\Payment;
@@ -43,6 +45,8 @@ class DashboardController extends Controller
                 $tasks[] = ['label' => 'UR menunggu evaluasi', 'count' => UserRequest::whereIn('warehouse_id', $mine)->where('status', RequestStatus::Submitted->value)->doesntHave('purchaseRequisition')->doesntHave('transfers')->count(), 'url' => '/ur?status=submitted'];
                 $tasks[] = ['label' => 'Selisih kiriman perlu ditindaklanjuti', 'count' => Transfer::whereIn('from_location_id', $mine)->whereHas('items', fn ($q) => $q->where('shortage_status', 'open'))->count(), 'url' => '/transfers?status=discrepancy'];
                 $tasks[] = ['label' => 'PO menunggu barang datang', 'count' => PurchaseOrder::whereIn('warehouse_id', $mine)->whereIn('status', [PoStatus::Sent->value, PoStatus::PartiallyReceived->value])->count(), 'url' => '/po?status=sent'];
+                $tasks[] = ['label' => 'Berita acara kelebihan barang belum ditandatangani', 'count' => ExcessDelivery::whereIn('warehouse_id', $mine)->where('status', ExcessStatus::PendingSignature->value)->count(), 'url' => '/excess?status=pending_signature'];
+                $tasks[] = ['label' => 'Kelebihan barang menunggu diambil vendor', 'count' => ExcessDelivery::whereIn('warehouse_id', $mine)->where('status', ExcessStatus::AwaitingPickup->value)->count(), 'url' => '/excess?status=awaiting_pickup'];
                 $tasks[] = ['label' => 'PR masih draft', 'count' => PurchaseRequisition::whereIn('warehouse_id', $mine)->where('status', RequestStatus::Draft->value)->count(), 'url' => '/pr?status=draft'];
                 $tasks[] = ['label' => 'Barang di bawah stok minimal', 'count' => $this->belowMin($mine), 'url' => '/warehouses'];
                 break;
@@ -50,15 +54,20 @@ class DashboardController extends Controller
                 $tasks[] = ['label' => 'PR menunggu dibuatkan PO', 'count' => PurchaseRequisition::where('status', RequestStatus::Submitted->value)->count(), 'url' => '/pr?status=submitted'];
                 $tasks[] = ['label' => 'PO perlu revisi', 'count' => PurchaseOrder::where('status', PoStatus::Revision->value)->count(), 'url' => '/po?status=revision'];
                 $tasks[] = ['label' => 'PO disetujui, belum dikirim ke vendor', 'count' => PurchaseOrder::where('status', PoStatus::Approved->value)->count(), 'url' => '/po?status=approved'];
-                $tasks[] = ['label' => 'Barang tanpa harga', 'count' => Item::where('is_active', true)->whereNull('price')->count(), 'url' => '/warehouses'];
+                array_push($tasks, ...$this->vendorIssueInfo());
                 break;
             case Role::Finance:
                 $tasks[] = ['label' => 'PO menunggu approval', 'count' => PurchaseOrder::where('status', PoStatus::PendingApproval->value)->count(), 'url' => '/po?status=pending_approval'];
                 $tasks[] = ['label' => 'PO sudah diterima, belum ada tagihan', 'count' => PurchaseOrder::whereIn('status', [PoStatus::PartiallyReceived->value, PoStatus::Received->value, PoStatus::Closed->value])->doesntHave('payments')->count(), 'url' => '/po?status=received'];
-                $tasks[] = ['label' => 'Pembayaran disiapkan, belum dibayar', 'count' => Payment::where('status', PaymentStatus::Prepared->value)->count(), 'url' => '/payments?status=prepared'];
+                $tasks[] = ['label' => 'Tagihan PO disiapkan, belum dibayar', 'count' => Payment::where('status', PaymentStatus::Prepared->value)->whereNull('excess_delivery_id')->count(), 'url' => '/payments?status=prepared&type=po'];
+                // Dibuat otomatis saat Admin menyetujui berita acara kelebihan barang.
+                $tasks[] = ['label' => 'Tagihan baru dari kelebihan barang, belum dibayar', 'count' => Payment::where('status', PaymentStatus::Prepared->value)->whereNotNull('excess_delivery_id')->count(), 'url' => '/payments?status=prepared&type=excess'];
+                array_push($tasks, ...$this->vendorIssueInfo());
                 break;
             case Role::Admin:
                 $tasks[] = ['label' => 'PO menunggu approval', 'count' => PurchaseOrder::where('status', PoStatus::PendingApproval->value)->count(), 'url' => '/po?status=pending_approval', 'info' => true];
+                $tasks[] = ['label' => 'Berita acara kelebihan barang menunggu tanda tangan Admin', 'count' => ExcessDelivery::where('status', ExcessStatus::PendingApproval->value)->count(), 'url' => '/excess?status=pending_approval'];
+                $tasks[] = ['label' => 'Barang tanpa harga', 'count' => Item::where('is_active', true)->whereNull('price')->count(), 'url' => '/warehouses'];
                 $tasks[] = ['label' => 'Akun Logistic/Operation/Kitchen belum punya lokasi', 'count' => \App\Models\User::whereIn('role', [Role::Logistic->value, Role::Operation1->value, Role::User->value])->doesntHave('locations')->count(), 'url' => '/users'];
                 break;
         }
@@ -68,6 +77,17 @@ class DashboardController extends Controller
             ->where('is_active', true)->get(['id', 'name', 'type']);
 
         return response()->json(['tasks' => $tasks, 'locations' => $locations->map(fn ($l) => ['id' => $l->id, 'name' => $l->name, 'type' => $l->type->value])]);
+    }
+
+    /**
+     * Purchasing & Finance: info (bukan tugas) kiriman vendor yang kurang / lebih. Pengurusannya oleh Logistic & Admin.
+     */
+    private function vendorIssueInfo(): array
+    {
+        return [
+            ['label' => 'Info: PO masih kurang barangnya dari vendor', 'count' => PurchaseOrder::where('status', PoStatus::PartiallyReceived->value)->count(), 'url' => '/po?status=partially_received', 'info' => true],
+            ['label' => 'Info: kelebihan barang sedang diurus gudang & Admin', 'count' => ExcessDelivery::whereIn('status', [ExcessStatus::PendingSignature->value, ExcessStatus::PendingApproval->value, ExcessStatus::AwaitingPickup->value])->count(), 'url' => '/excess', 'info' => true],
+        ];
     }
 
     private function belowMin(array $warehouseIds): int

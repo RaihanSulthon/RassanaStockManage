@@ -7,7 +7,7 @@ import { useAuth } from '../../context/AuthContext'
 import api from '../../lib/api'
 import { errorMessage } from '../../lib/format'
 import { useApi } from '../../lib/hooks'
-import { isPrivileged } from '../../lib/roles'
+import { canAdjustStock, isPrivileged } from '../../lib/roles'
 import { toast } from '../../lib/toast'
 import FieldsTab from './FieldsTab'
 import ForceDeleteModal from './ForceDeleteModal'
@@ -126,7 +126,7 @@ export default function WarehouseDetail() {
 
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
 
-      {tab === 'stok' && <StockPanel key={warehouse.id} location={warehouse} canAdjust={privileged} />}
+      {tab === 'stok' && <StockPanel key={warehouse.id} location={warehouse} canAdjust={canAdjustStock(user.role)} />}
       {tab === 'barang' && <ItemsTab warehouse={warehouse} onChanged={reload} />}
       {tab === 'vendor' && privileged && <VendorsTab warehouse={warehouse} onChanged={reload} />}
       {tab === 'lapangan' && <FieldsTab warehouse={warehouse} fields={fields} canManage={isAdmin} reload={reload} />}

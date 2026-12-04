@@ -17,6 +17,13 @@
         .r, table.grid th.r { text-align: right; }
         .notes { margin-top: 12px; }
         .footer { margin-top: 14px; color: #64748b; font-size: 9px; }
+        table.sign { width: 100%; margin-top: 22px; border-collapse: collapse; page-break-inside: avoid; }
+        table.sign td { width: 50%; text-align: center; vertical-align: top; padding: 0 12px; }
+        .sign .title { font-weight: bold; margin-bottom: 4px; }
+        .sign .box { height: 70px; }
+        .sign .box img { max-height: 70px; max-width: 220px; }
+        .sign .line { border-top: 1px solid #0f172a; margin: 2px 30px 3px; padding-top: 3px; font-weight: bold; }
+        .sign .when { color: #64748b; font-size: 9px; }
     </style>
 </head>
 <body>
@@ -67,6 +74,27 @@
                 <div>{{ $n }}</div>
             @endforeach
         </div>
+    @endif
+
+    @if (! empty($signatures))
+        <table class="sign">
+            <tr>
+                @foreach ($signatures as $s)
+                    <td>
+                        <div class="title">{{ $s['title'] }}</div>
+                        <div class="box">
+                            @if ($s['image'])
+                                <img src="{{ $s['image'] }}" alt="Tanda tangan">
+                            @endif
+                        </div>
+                        <div class="line">{{ $s['name'] ?: '(.................................)' }}</div>
+                        <div class="when">
+                            {{ $s['role'] }}{{ $s['signed_at'] ? ' · '.$s['signed_at'] : '' }}
+                        </div>
+                    </td>
+                @endforeach
+            </tr>
+        </table>
     @endif
 
     <div class="footer">{{ $printed }}</div>

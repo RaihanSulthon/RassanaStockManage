@@ -7,7 +7,7 @@ import { useAuth } from '../../context/AuthContext'
 import api from '../../lib/api'
 import { errorMessage } from '../../lib/format'
 import { useApi } from '../../lib/hooks'
-import { isFieldRole, isPrivileged } from '../../lib/roles'
+import { canAdjustStock } from '../../lib/roles'
 import { toast } from '../../lib/toast'
 import ForceDeleteModal from '../warehouses/ForceDeleteModal'
 import LocationFormModal from '../warehouses/LocationFormModal'
@@ -17,7 +17,8 @@ import { confirmDialog } from '../../lib/dialog'
  * Detail stok satu lapangan. Dua jalur masuk:
  *  - /warehouses/:warehouseId/fields/:fieldId  → dari tab Lapangan di detail gudang (Admin/Purchasing/Finance/Logistic).
  *  - /fields/:fieldId                          → dari menu "Stok Lapangan" (User/Operation1).
- * Ubah stok lapangan: Admin/Purchasing/Finance, dan Operation1/User yang ditugaskan ke lapangan ini.
+ * Ubah stok lapangan: hanya Admin. Bagi role lain stok lapangan berubah otomatis lewat
+ * terima kiriman gudang (+) dan pemakaian harian (-).
  * Stok lapangan hanya BERTAMBAH lewat kiriman gudang (tidak ada "Tambah Stok" di sini).
  */
 export default function FieldDetail() {
@@ -25,7 +26,7 @@ export default function FieldDetail() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const isAdmin = user.role === 'admin'
-  const canAdjust = isPrivileged(user.role) || isFieldRole(user.role)
+  const canAdjust = canAdjustStock(user.role)
 
   const { data, loading, error, reload } = useApi('/locations', { all: 1 })
   const all = useMemo(() => data?.data || [], [data])

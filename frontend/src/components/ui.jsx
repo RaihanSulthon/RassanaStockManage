@@ -414,6 +414,16 @@ const LOG_TEXT = {
   paid: 'melakukan pembayaran',
   payment_deleted: 'menghapus data pembayaran',
   po_deleted: 'menghapus PO',
+  ba_signed: 'menandatangani berita acara & mengirim ke Admin',
+  ba_declined: 'membatalkan berita acara (kelebihan tidak diterima)',
+  ba_approved: 'menandatangani & menyetujui berita acara (stok gudang bertambah)',
+  ba_rejected: 'menolak berita acara',
+  picked_up: 'mencatat kelebihan barang sudah diambil vendor',
+  excess_approved: 'menyetujui berita acara kelebihan barang',
+  excess_signed: 'mengajukan berita acara kelebihan barang ke Admin',
+  excess_declined: 'tidak menerima kelebihan barang',
+  excess_rejected: 'menolak berita acara kelebihan barang',
+  excess_picked_up: 'mencatat kelebihan barang sudah diambil vendor',
 }
 
 function logDetail(l) {

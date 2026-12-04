@@ -15,7 +15,7 @@ const STATUS = {
   ok: <Badge tone="green">Aman</Badge>,
 }
 
-const REF_ROUTE = { usage: '/usage', transfer: '/transfers', goods_receipt: null, user_request: '/ur' }
+const REF_ROUTE = { usage: '/usage', transfer: '/transfers', goods_receipt: null, user_request: '/ur', excess_delivery: '/excess' }
 
 /**
  * Saldo stok harian / mingguan / bulanan untuk SATU lokasi (gudang atau lapangan), mutasi, dan ubah stok manual.

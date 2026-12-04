@@ -14,6 +14,7 @@ const LABELS = [
   ['purchase_requisitions', 'PR'],
   ['purchase_orders', 'PO'],
   ['goods_receipts', 'Penerimaan vendor'],
+  ['excess_deliveries', 'Kelebihan barang vendor (berita acara)'],
   ['payments', 'Pembayaran'],
   ['transfers', 'Pengiriman lapangan'],
   ['usages', 'Pemakaian harian'],

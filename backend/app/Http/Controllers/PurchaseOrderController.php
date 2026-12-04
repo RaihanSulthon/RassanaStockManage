@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ExcessStatus;
 use App\Enums\MovementType;
+use App\Enums\PaymentStatus;
 use App\Enums\PoStatus;
 use App\Enums\RequestStatus;
 use App\Enums\Role;
 use App\Http\Controllers\Concerns\PresentsDocuments;
+use App\Models\ExcessDelivery;
 use App\Models\GoodsReceipt;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
@@ -245,7 +248,14 @@ class PurchaseOrderController extends Controller
         return response()->json(['data' => $this->present($this->load($purchaseOrder->refresh()), $actor)]);
     }
 
-    /** Logistic mencatat barang + surat jalan dari vendor (bisa bertahap), termasuk stok gudang sebelum/sesudah. */
+    /**
+     * Logistic mencatat barang + surat jalan dari vendor (bisa bertahap), termasuk stok gudang sebelum/sesudah.
+     *  - Jumlah diterima maksimal sebesar sisa PO. Kurang: dicatat apa adanya, PO tetap terbuka sebanyak sisanya;
+     *    begitu semua barang diterima, PO selesai otomatis ("Diterima Lengkap").
+     *  - Kelebihan dari vendor tidak masuk stok di sini. Per barang Logistic memilih:
+     *      accept -> berita acara (tanda tangan Logistic lalu Admin), stok bertambah setelah Admin approve;
+     *      return -> "Menunggu Diambil Vendor" sampai diambil pengirim.
+     */
     public function receive(Request $request, PurchaseOrder $purchaseOrder): JsonResponse
     {
         $actor = $request->user();
@@ -256,6 +266,8 @@ class PurchaseOrderController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.purchase_order_item_id' => ['required', 'integer', 'distinct'],
             'items.*.quantity_received' => ['required', 'numeric', 'min:0', 'max:99999999'],
+            'items.*.excess_quantity' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'items.*.excess_action' => ['nullable', Rule::in(['accept', 'return'])],
             'items.*.note' => ['nullable', 'string', 'max:255'],
         ], [
             'delivery_note_number.required' => 'Nomor surat jalan wajib diisi.',
@@ -263,15 +275,48 @@ class PurchaseOrderController extends Controller
             'items.*.quantity_received.required' => 'Isi jumlah diterima (0 jika tidak ada).',
         ]);
 
-        $lines = array_values(array_filter($data['items'], fn ($l) => (float) $l['quantity_received'] > 0));
-        if (! $lines) {
+        $qty = fn ($l, $k) => round((float) ($l[$k] ?? 0), 3);
+        if (! collect($data['items'])->contains(fn ($l) => $qty($l, 'quantity_received') > 0 || $qty($l, 'excess_quantity') > 0)) {
             throw ValidationException::withMessages(['items' => ['Isi jumlah diterima minimal untuk 1 barang.']]);
         }
 
-        DB::transaction(function () use ($purchaseOrder, $actor, $data, $lines) {
+        DB::transaction(function () use ($purchaseOrder, $actor, $data, $qty) {
             $po = PurchaseOrder::lockForUpdate()->findOrFail($purchaseOrder->id);
             Gate::authorize('receive', $po);
             $poItems = $po->items()->with('item')->get()->keyBy('id');
+
+            // Validasi semua baris dulu (indeks error = indeks baris yang dikirim FE).
+            $received = $excess = [];
+            foreach ($data['items'] as $i => $line) {
+                $poItem = $poItems->get($line['purchase_order_item_id']);
+                if (! $poItem) {
+                    throw ValidationException::withMessages(["items.{$i}.purchase_order_item_id" => ['Barang tidak ada di PO ini.']]);
+                }
+                $remaining = max(0, round($poItem->quantity - $poItem->quantity_received, 3));
+                $in = $qty($line, 'quantity_received');
+                $extra = $qty($line, 'excess_quantity');
+                $unit = $poItem->item->unit;
+
+                if ($in > $remaining + 0.0005) {
+                    throw ValidationException::withMessages(["items.{$i}.quantity_received" => [
+                        'Maksimal '.Fmt::qty($remaining)." {$unit} (sisa PO). Kelebihannya isi di kolom \"Kelebihan\".",
+                    ]]);
+                }
+                if ($extra > 0) {
+                    if ($in + 0.0005 < $remaining) {
+                        throw ValidationException::withMessages(["items.{$i}.excess_quantity" => [
+                            'Kelebihan hanya bisa dicatat bila jumlah diterima sudah sama dengan sisa PO ('.Fmt::qty($remaining)." {$unit}).",
+                        ]]);
+                    }
+                    if (empty($line['excess_action'])) {
+                        throw ValidationException::withMessages(["items.{$i}.excess_action" => ['Pilih: terima lewat berita acara, atau tidak diterima (menunggu diambil vendor).']]);
+                    }
+                    $excess[$line['excess_action']][] = [$poItem, $extra, $line['note'] ?? null];
+                }
+                if ($in > 0) {
+                    $received[] = [$poItem, $in, $line['note'] ?? null];
+                }
+            }
 
             $receipt = GoodsReceipt::create([
                 'purchase_order_id' => $po->id,
@@ -283,48 +328,75 @@ class PurchaseOrderController extends Controller
             ]);
 
             $diffs = [];
-            foreach ($lines as $i => $line) {
-                $poItem = $poItems->get($line['purchase_order_item_id']);
-                if (! $poItem) {
-                    throw ValidationException::withMessages(["items.{$i}.purchase_order_item_id" => ['Barang tidak ada di PO ini.']]);
-                }
-                $qty = round((float) $line['quantity_received'], 3);
+            foreach ($received as [$poItem, $in, $note]) {
+                $poItem->update(['quantity_received' => round($poItem->quantity_received + $in, 3)]);
 
-                $poItem->update(['quantity_received' => round($poItem->quantity_received + $qty, 3)]);
-
-                $after = StockService::move($po->warehouse_id, $poItem->item_id, $qty, MovementType::VendorReceipt,
+                $after = StockService::move($po->warehouse_id, $poItem->item_id, $in, MovementType::VendorReceipt,
                     $data['received_date'], $receipt, $actor, "Surat jalan {$receipt->delivery_note_number} ({$po->number})");
                 $receipt->items()->create([
                     'purchase_order_item_id' => $poItem->id,
                     'item_id' => $poItem->item_id,
-                    'quantity_received' => $qty,
-                    'stock_before' => round($after - $qty, 3),
+                    'quantity_received' => $in,
+                    'stock_before' => round($after - $in, 3),
                     'stock_after' => $after,
-                    'note' => $line['note'] ?? null,
+                    'note' => $note,
                 ]);
 
                 $remaining = round($poItem->quantity - $poItem->quantity_received, 3);
-                if (abs($remaining) > 0.0005) {
-                    $diffs[] = $poItem->item->label.': '.($remaining > 0
-                        ? 'kurang '.Fmt::qty($remaining)
-                        : 'lebih '.Fmt::qty(-$remaining)).' '.$poItem->item->unit;
+                if ($remaining > 0.0005) {
+                    $diffs[] = $poItem->item->label.': kurang '.Fmt::qty($remaining).' '.$poItem->item->unit;
                 }
             }
 
-            $complete = $po->items()->get()->every(fn ($i) => $i->quantity_received + 0.0005 >= $i->quantity);
+            // Kelebihan: satu dokumen per pilihan (berita acara / menunggu diambil vendor).
+            $excessDocs = [];
+            foreach ($excess as $action => $rows) {
+                $e = ExcessDelivery::create([
+                    'purchase_order_id' => $po->id,
+                    'goods_receipt_id' => $receipt->id,
+                    'warehouse_id' => $po->warehouse_id,
+                    'status' => $action === 'accept' ? ExcessStatus::PendingSignature : ExcessStatus::AwaitingPickup,
+                    'delivery_note_number' => $receipt->delivery_note_number,
+                    'received_date' => $data['received_date'],
+                    'created_by' => $actor->id,
+                ]);
+                foreach ($rows as [$poItem, $extra, $note]) {
+                    $e->items()->create([
+                        'purchase_order_item_id' => $poItem->id,
+                        'item_id' => $poItem->item_id,
+                        'quantity' => $extra,
+                        'unit_price' => $poItem->unit_price,
+                        'subtotal' => round($extra * $poItem->unit_price, 2),
+                        'note' => $note,
+                    ]);
+                    $diffs[] = $poItem->item->label.': lebih '.Fmt::qty($extra).' '.$poItem->item->unit
+                        .($action === 'accept' ? ' (berita acara '.$e->number.')' : ' (tidak diterima, menunggu diambil vendor)');
+                }
+                $e->addLog($actor, 'created', ['receipt' => $receipt->number, 'delivery_note' => $receipt->delivery_note_number, 'po' => $po->number]);
+                $excessDocs[] = $e;
+            }
+
+            $lines = $po->items()->with('item')->get();
+            $complete = $lines->every(fn ($i) => $i->quantity_received + 0.0005 >= $i->quantity);
             $po->update(['status' => $complete ? PoStatus::Received : PoStatus::PartiallyReceived]);
 
             $detail = ['receipt' => $receipt->number, 'delivery_note' => $receipt->delivery_note_number, 'diffs' => $diffs];
             $po->addLog($actor, 'received', $detail);
             $receipt->addLog($actor, 'created', $detail);
 
+            // Purchasing & Finance berhak tahu detail kurang/lebih (info saja; diurus Logistic & Admin).
+            $short = $lines->filter(fn ($i) => $i->quantity - $i->quantity_received > 0.0005)
+                ->map(fn ($i) => $i->item->label.' kurang '.Fmt::qty(round($i->quantity - $i->quantity_received, 3)).' '.$i->item->unit);
+            $extra = collect($excessDocs)->flatMap(fn ($e) => $e->items()->with('item')->get()->map(fn ($l) => $l->item->label.' lebih '.Fmt::qty($l->quantity).' '.$l->item->unit
+                .($e->status === ExcessStatus::AwaitingPickup ? ' (tidak diterima, menunggu diambil vendor)' : " (berita acara {$e->number}, menunggu tanda tangan gudang & Admin)")));
             $msg = "Gudang {$po->warehouse->name} menerima barang ({$receipt->delivery_note_number}). "
-                .($complete ? 'PO sudah diterima lengkap.' : 'Masih ada selisih dengan PO.');
+                .($complete ? 'PO sudah diterima lengkap.' : 'PO tetap terbuka untuk sisa barang: '.$short->implode('; ').'.')
+                .($extra->isNotEmpty() ? ' Kelebihan dari vendor: '.$extra->implode('; ').'. Diurus gudang & Admin (info saja).' : '');
             Notifier::role(Role::Purchasing, "Barang diterima: {$po->number}", $msg, "/po/{$po->id}");
             Notifier::role(Role::Finance, "Barang diterima: {$po->number}", $msg, "/po/{$po->id}");
 
             // Lapangan yang meminta (lewat UR) diberi tahu, tanpa info stok gudang / harga.
-            if ($ur = $po->purchaseRequisition?->userRequest) {
+            if ($received && ($ur = $po->purchaseRequisition?->userRequest)) {
                 Notifier::field($ur->field_id,
                     ($complete ? 'Barang sudah sampai di gudang: ' : 'Sebagian barang sampai di gudang: ').$ur->number,
                     ($complete ? 'Barang' : 'Sebagian barang')." untuk permintaan {$ur->number} sudah sampai di gudang {$po->warehouse->name}. "
@@ -346,6 +418,11 @@ class PurchaseOrderController extends Controller
             Gate::authorize('close', $po);
             $po->update(['status' => PoStatus::Closed, 'closed_at' => now(), 'closed_note' => $data['note']]);
             $po->addLog($actor, 'closed', ['note' => $data['note']]);
+
+            $msg = "Admin menutup {$po->number}: {$data['note']}. Gudang tidak bisa mencatat penerimaan lagi untuk PO ini.";
+            Notifier::role(Role::Purchasing, "PO ditutup: {$po->number}", $msg, "/po/{$po->id}");
+            Notifier::role(Role::Finance, "PO ditutup: {$po->number}", $msg, "/po/{$po->id}");
+            Notifier::role(Role::Logistic, "PO ditutup: {$po->number}", $msg, "/po/{$po->id}", $po->warehouse_id);
         });
 
         return response()->json(['data' => $this->present($this->load($purchaseOrder->refresh()), $actor)]);
@@ -394,6 +471,90 @@ class PurchaseOrderController extends Controller
                 $i + 1, $l->item->label, $l->item->storageText(), $l->item->unit, $l->quantity, $l->unit_price, $l->subtotal, $l->note,
             ])->all(), [null, 'TOTAL', null, null, null, null, $po->total, null])
             ->download($format, $request->user());
+    }
+
+    /**
+     * Daftar PO terbuka: sudah dikirim ke vendor tetapi penerimaannya masih kurang dari pesanan
+     * (status "Dikirim ke Vendor" / "Diterima Sebagian"), disaring menurut tanggal PO.
+     * Jumlah yang dicetak = sisa yang belum diterima (dipesan - sudah diterima).
+     */
+    public function exportOpen(Request $request, string $format)
+    {
+        Gate::authorize('exportOpen', PurchaseOrder::class);
+        $this->exportFormat($format);
+        $f = $this->dateFilters($request);
+        $actor = $request->user();
+        $prices = $actor->can('viewPrices', PurchaseOrder::class);
+        $search = trim((string) ($f['search'] ?? ''));
+
+        $pos = PurchaseOrder::query()
+            ->with(['items.item', 'vendor:id,name', 'warehouse:id,name'])
+            ->whereIn('status', [PoStatus::Sent->value, PoStatus::PartiallyReceived->value])
+            ->when($actor->hasRole(Role::Logistic), fn ($q) => $q->whereIn('warehouse_id', $actor->assignedLocationIds()))
+            ->when($f['date_from'] ?? null, fn ($q, $v) => $q->whereDate('order_date', '>=', $v))
+            ->when($f['date_to'] ?? null, fn ($q, $v) => $q->whereDate('order_date', '<=', $v))
+            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('number', 'ilike', "%{$search}%")
+                ->orWhereHas('vendor', fn ($v) => $v->where('name', 'ilike', "%{$search}%"))))
+            ->orderBy('order_date')->orderBy('id')
+            ->limit(500)->get();
+
+        $openLines = fn (PurchaseOrder $po) => $po->items->filter(fn ($l) => $l->quantity - $l->quantity_received > 0.0005)->values();
+        $remaining = fn ($l) => round($l->quantity - $l->quantity_received, 3);
+        $openValue = fn (PurchaseOrder $po) => round($openLines($po)->sum(fn ($l) => $remaining($l) * $l->unit_price), 2);
+
+        $from = $f['date_from'] ?? null;
+        $to = $f['date_to'] ?? null;
+        $period = match (true) {
+            ! $from && ! $to => 'Semua tanggal',
+            $from === $to => Fmt::date($from),
+            default => ($from ? Fmt::date($from) : '...').' s/d '.($to ? Fmt::date($to) : '...'),
+        };
+
+        $summaryCols = [
+            ['label' => 'No', 'type' => 'int'], ['label' => 'Nomor PO'], ['label' => 'Tgl PO'], ['label' => 'Estimasi Tiba'],
+            ['label' => 'Vendor'], ['label' => 'Gudang'], ['label' => 'Status'], ['label' => 'Barang Belum Lengkap', 'type' => 'int'],
+        ];
+        if ($prices) {
+            $summaryCols[] = ['label' => 'Nilai Sisa', 'type' => 'money'];
+        }
+
+        $doc = (new DocumentExport('Daftar PO Terbuka', 'po-terbuka-'.($from ?? 'semua').'-'.($to ?? 'semua')))
+            ->meta('Periode (tanggal PO)', $period)
+            ->meta('Jumlah PO terbuka', $pos->count());
+        if ($prices) {
+            $doc->meta('Total nilai sisa', Fmt::money($pos->sum($openValue)));
+        }
+        $doc->table('Ringkasan per PO', $summaryCols, $pos->values()->map(function ($po, $i) use ($openLines, $openValue, $prices) {
+            $row = [$i + 1, $po->number, Fmt::date($po->order_date), Fmt::date($po->expected_date), $po->vendor?->name,
+                $po->warehouse?->name, $po->status->label(), $openLines($po)->count()];
+            if ($prices) {
+                $row[] = $openValue($po);
+            }
+
+            return $row;
+        })->all());
+
+        $lineCols = [['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Penyimpanan'], ['label' => 'Satuan'], ['label' => 'Sisa Belum Diterima', 'type' => 'qty']];
+        if ($prices) {
+            array_push($lineCols, ['label' => 'Harga Satuan', 'type' => 'money'], ['label' => 'Nilai Sisa', 'type' => 'money']);
+        }
+        foreach ($pos as $po) {
+            $doc->table(
+                "{$po->number} · ".Fmt::date($po->order_date)." · {$po->vendor?->name} · Gudang {$po->warehouse?->name}",
+                $lineCols,
+                $openLines($po)->map(function ($l, $i) use ($remaining, $prices) {
+                    $row = [$i + 1, $l->item->label, $l->item->storageText(), $l->item->unit, $remaining($l)];
+                    if ($prices) {
+                        array_push($row, $l->unit_price, round($remaining($l) * $l->unit_price, 2));
+                    }
+
+                    return $row;
+                })->all(),
+            );
+        }
+
+        return $doc->note('Jumlah = sisa pesanan yang belum diterima gudang (dipesan dikurangi yang sudah diterima).')
+            ->download($format, $actor);
     }
 
     /** Riwayat penerimaan bertahap + selisih per barang terhadap PO. */
@@ -489,7 +650,8 @@ class PurchaseOrderController extends Controller
     {
         return $po->load(['items.item', 'vendor', 'warehouse', 'creator:id,name', 'approver:id,name',
             'purchaseRequisition.userRequest:id,number', 'receipts.items.item', 'receipts.receiver:id,name',
-            'payments.preparer:id,name', 'payments.payer:id,name', 'logs.user']);
+            'payments', 'allPayments.preparer:id,name', 'allPayments.payer:id,name', 'allPayments.excessDelivery:id,number',
+            'excessDeliveries.items.item', 'logs.user']);
     }
 
     private function present(PurchaseOrder $po, User $actor, bool $full = true): array
@@ -561,16 +723,32 @@ class PurchaseOrderController extends Controller
                 'stock_after' => $l->stock_after,
             ]))->values(),
         ])->values();
+        $data['excess_deliveries'] = $po->excessDeliveries->map(fn ($e) => [
+            'id' => $e->id,
+            'number' => $e->number,
+            'status' => $e->status->value,
+            'status_label' => $e->status->label(),
+            'delivery_note_number' => $e->delivery_note_number,
+            'received_date' => $e->received_date->toDateString(),
+            'items' => $e->items->map(fn ($l) => $this->line($l, ['quantity' => $l->quantity]))->values(),
+            ...($prices ? ['total' => $e->value()] : []),
+        ])->values();
         $data['logs'] = $this->logs($po);
 
         if ($prices) {
+            $excessPay = $po->allPayments->whereNotNull('excess_delivery_id');
             $data['summary'] = [
                 'total' => $po->total,
                 'received_value' => $po->receivedValue(),
                 'invoice_total' => round($po->payments->sum('invoice_amount'), 2),
                 'paid_total' => $po->paidAmount(),
+                // Tagihan baru dari kelebihan barang (berita acara disetujui Admin), di luar tagihan awal PO.
+                'excess_invoice_total' => round($excessPay->sum('invoice_amount'), 2),
+                'excess_paid_total' => round($excessPay->where('status', PaymentStatus::Paid)->sum('invoice_amount'), 2),
             ];
-            $data['payments'] = $po->payments->map(fn ($p) => PaymentController::presentRow($p, $actor))->values();
+            // Semua tagihan PO: tagihan awal + tagihan dari setiap kelebihan barang (satu PO bisa punya beberapa tagihan).
+            $data['payments'] = $po->allPayments->each(fn ($p) => $p->setRelation('purchaseOrder', $po))
+                ->map(fn ($p) => PaymentController::presentRow($p, $actor))->values();
         }
 
         return $data;

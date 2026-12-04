@@ -12,15 +12,16 @@ Aplikasi manajemen stok perusahaan catering: stok bahan & barang di gudang dan l
 
 | Role | Lokasi | Tugas di sistem |
 |---|---|---|
-| Kitchen (`user`) | Lapangan (dapur) | Buat UR ke gudang, catat pemakaian harian, lihat saldo stok lapangan, catat penerimaan barang dari gudang |
-| Operation | Lapangan | Pantau UR (tidak membuat UR), catat pemakaian harian, lihat saldo stok lapangan, catat penerimaan barang dari gudang |
-| Logistic | Gudang | Kelola barang gudang (tanpa harga), evaluasi UR, buat PR (acuan min/max), terima barang vendor (bisa bertahap), kirim barang ke lapangan, tindak lanjut selisih kiriman. Tidak bisa mengubah stok manual: stok gudang hanya bertambah lewat penerimaan vendor dan berkurang lewat pengiriman ke lapangan |
-| Purchasing | Semua | Validasi PR dengan data stok, buat PO + harga, revisi PO, kirim PO ke vendor, kelola master barang (min/max, harga) dan vendor |
-| Finance | Semua | Approval / minta revisi PO, cek PO + surat jalan + penerimaan gudang, siapkan & lakukan pembayaran |
-| Admin | Semua | Buat gudang & lapangan, kelola akun & penugasan lokasi, lihat semua data, ubah stok |
+| Kitchen (`user`) | Lapangan (dapur) | Buat UR ke gudang, catat pemakaian harian, lihat saldo stok lapangan, catat penerimaan barang dari gudang. Tidak bisa mengubah stok manual |
+| Operation | Lapangan | Pantau UR (tidak membuat UR), catat pemakaian harian, lihat saldo stok lapangan, catat penerimaan barang dari gudang. Tidak bisa mengubah stok manual |
+| Logistic | Gudang | Lihat barang gudang (tanpa harga; tidak bisa menambah/mengubah/menghapus barang), evaluasi UR, buat PR (acuan min/max), terima barang vendor (bisa bertahap, maksimal sebesar sisa PO), buat & tanda tangani berita acara kelebihan barang vendor, kirim barang ke lapangan, tindak lanjut selisih kiriman. Tidak bisa mengubah stok manual: stok gudang hanya bertambah lewat penerimaan vendor dan berkurang lewat pengiriman ke lapangan |
+| Purchasing | Semua | Validasi PR dengan data stok, buat PO + harga, revisi PO, kirim PO ke vendor, kelola vendor. Hanya melihat master barang & harga: tidak bisa menambah/mengubah barang maupun mengubah stok |
+| Finance | Semua | Approval / minta revisi PO, cek PO + surat jalan + penerimaan gudang, siapkan & lakukan pembayaran (termasuk tagihan baru dari kelebihan barang yang disetujui Admin). Hanya melihat master barang & harga: tidak bisa menambah/mengubah barang maupun mengubah stok |
+| Admin | Semua | Buat gudang & lapangan, kelola akun & penugasan lokasi, lihat semua data. Satu-satunya yang bisa menambah, mengubah, dan menghapus barang & bahan (termasuk stok awal), mengatur harga barang, mengubah stok manual (gudang & lapangan), menandatangani (approve) / menolak berita acara kelebihan barang, dan menutup PO (darurat) |
 
-- **Harga** hanya terlihat oleh Purchasing, Finance, dan Admin (di layar maupun PDF/Excel). Logistic, Operation, dan Kitchen hanya melihat jumlah & jenis barang.
+- **Harga barang** hanya diatur oleh Admin, dan hanya terlihat oleh Purchasing, Finance, dan Admin (di layar maupun PDF/Excel). Logistic, Operation, dan Kitchen hanya melihat jumlah & jenis barang.
 - **Lokasi:** beberapa gudang; tiap gudang melayani satu atau beberapa lapangan. Gudang & lapangan hanya dibuat oleh Admin. Vendor dikelola Admin, Purchasing, dan Finance. Logistic ditugaskan ke gudang, Operation ke satu/lebih lapangan, Kitchen ke satu lapangan (diatur Admin di Kelola User). Operation dan Kitchen tidak bisa melihat stok gudang sama sekali.
+- **Stok:** kontrol stok sepenuhnya di Admin. Role lain, stok berubah otomatis lewat dokumen: gudang lewat penerimaan vendor (+) dan pengiriman ke lapangan (−); lapangan lewat penerimaan kiriman gudang (+) dan pemakaian harian (−).
 - Hak akses ditegakkan di backend (`app/Policies` + middleware `role`); frontend hanya mengatur tampilan.
 
 ## Alur (sesuai activity diagram)
@@ -31,10 +32,17 @@ Aplikasi manajemen stok perusahaan catering: stok bahan & barang di gudang dan l
 4. **Finance** menyetujui atau meminta revisi. Jika disetujui, sistem memberi notifikasi ke Purchasing (PO valid) dan Logistic (PO sudah dibuat dari PR-nya).
 5. **Purchasing** menandai PO sudah dikirim ke vendor (proses vendor di luar sistem).
 6. **Logistic** mencatat penerimaan barang + nomor surat jalan. Bisa bertahap; stok gudang sebelum & sesudah tercatat per penerimaan. Stok gudang bertambah.
+   - **Kurang dari PO:** dicatat apa adanya; PO tetap terbuka (Diterima Sebagian) untuk sisanya dan otomatis menjadi **Diterima Lengkap** setelah semua sisa diterima.
+   - **Lebih dari PO:** jumlah diterima maksimal sebesar sisa PO. Kelebihannya dicatat terpisah (menu **Kelebihan Barang**) dengan dua pilihan:
+     - **Diterima lewat berita acara:** Logistic menandatangani (gambar di layar atau unggah gambar) lalu mengirim ke Admin; Admin menandatangani dengan cara yang sama (approve). Stok gudang baru bertambah setelah Admin menyetujui. Nilainya (jumlah × harga satuan PO) otomatis menjadi **tagihan baru untuk PO yang sama** (hutang di bulan disetujui), terpisah dari tagihan awal PO, dengan keterangan bahwa tagihan berasal dari barang berlebih yang sudah disetujui Admin untuk disimpan di gudang. Jadi satu PO bisa punya beberapa tagihan. No. tagihannya sementara diisi nomor berita acara; Finance bisa menggantinya dengan no. invoice vendor. Berita acara bisa dicetak (PDF/Excel) dengan dua kolom tanda tangan.
+     - **Tidak diterima:** status **Menunggu Diambil Vendor** sampai pengirim mengambilnya (**Sudah Diambil Vendor**). Stok tidak berubah. Berita acara yang ditolak Admin juga berakhir di sini.
+   - Kekurangan & kelebihan diurus **Logistic dan Admin** saja. **Purchasing & Finance** mendapat notifikasi info di setiap langkah (barang kurang/lebih, berita acara diajukan, disetujui/ditolak, diambil vendor) dan bisa melihat dokumennya, tetapi tidak ikut mengurus. Finance tetap membayar tagihan barunya setelah berita acara disetujui.
+   - **Tutup PO** hanya bisa dilakukan Admin (untuk keadaan mendesak).
+   - **Cetak PO terbuka** (menu PO → Cetak PO Terbuka): PO yang barangnya belum diterima lengkap, per hari / minggu / bulan / rentang tanggal PO. Angka yang dicetak = sisa (dipesan − sudah diterima).
 7. **Logistic** mengirim barang ke lapangan (stok gudang berkurang); **Kitchen / Operation** mencatat jumlah yang benar-benar diterima (stok lapangan bertambah). Jika kurang, Logistic menindaklanjuti: hilang, belum terkirim (kembali ke gudang), atau tertinggal di perjalanan (diterima susulan).
-8. **Finance** mencatat tagihan vendor (dibandingkan dengan total PO dan nilai barang diterima), lalu melakukan pembayaran.
+8. **Finance** mencatat tagihan vendor (dibandingkan dengan total PO dan nilai barang diterima), lalu melakukan pembayaran. Tagihan baru dari kelebihan barang muncul di halaman PO yang sama (bagian Tagihan & Pembayaran) dan di menu Pembayaran, lalu dibayar dengan cara yang sama.
 
-Dokumen dikerjakan di sistem (bukan file). File hanya dibuat saat klik **Generate PDF / Generate Excel**: UR, PR, PO, riwayat penerimaan, laporan saldo stok (harian/mingguan/bulanan), dan bukti pembayaran.
+Dokumen dikerjakan di sistem (bukan file). File hanya dibuat saat klik **Generate PDF / Generate Excel**: UR, PR, PO, daftar PO terbuka, riwayat penerimaan, berita acara kelebihan barang, laporan saldo stok (harian/mingguan/bulanan), dan bukti pembayaran.
 
 Data contoh (2 gudang, 3 lapangan, 10 barang, 3 vendor, saldo awal): `php artisan db:seed --class=DemoDataSeeder`.
 

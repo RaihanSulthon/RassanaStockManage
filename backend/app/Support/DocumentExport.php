@@ -27,6 +27,9 @@ class DocumentExport
     /** @var array<int, string> */
     private array $notes = [];
 
+    /** @var array<int, array{title: string, name: ?string, role: ?string, signed_at: ?string, image: ?string}> */
+    private array $signatures = [];
+
     public function __construct(private string $title, private string $filename) {}
 
     public function meta(string $label, mixed $value): static
@@ -55,6 +58,18 @@ class DocumentExport
         return $this;
     }
 
+    /**
+     * Kolom tanda tangan di akhir dokumen. image = data URL PNG (kosong -> ruang untuk tanda tangan basah).
+     *
+     * @param  array{title: string, name?: ?string, role?: ?string, signed_at?: ?string, image?: ?string}  $signature
+     */
+    public function signature(array $signature): static
+    {
+        $this->signatures[] = $signature + ['name' => null, 'role' => null, 'signed_at' => null, 'image' => null];
+
+        return $this;
+    }
+
     public function download(string $format, User $printedBy): Response
     {
         $printed = 'Dicetak oleh '.$printedBy->name.' ('.$printedBy->role->label().') pada '.now()->format('d/m/Y H:i');
@@ -75,6 +90,7 @@ class DocumentExport
                 'totals' => $s['totals'] ? $this->formatRow($s['columns'], $s['totals']) : null,
             ], $this->sections),
             'notes' => $this->notes,
+            'signatures' => $this->signatures,
             'printed' => $printed,
         ])->setPaper('a4', $maxCols > 6 ? 'landscape' : 'portrait')->download($this->filename.'.pdf');
     }
@@ -120,6 +136,15 @@ class DocumentExport
         $writer->addRow(Row::fromValues([]));
         foreach ($this->notes as $n) {
             $writer->addRow(Row::fromValues([$n]));
+        }
+        if ($this->signatures) {
+            $writer->addRow(Row::fromValues([]));
+            $writer->addRow(Row::fromValuesWithStyle(['Tanda tangan'], $bold));
+            foreach ($this->signatures as $s) {
+                $writer->addRow(Row::fromValues([$s['title'], $s['signed_at']
+                    ? trim("{$s['name']} ({$s['role']})").' · ditandatangani '.$s['signed_at']
+                    : 'Belum ditandatangani']));
+            }
         }
         $writer->addRow(Row::fromValues([$printed]));
         $writer->close();

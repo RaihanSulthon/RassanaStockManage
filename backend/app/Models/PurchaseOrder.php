@@ -42,9 +42,25 @@ class PurchaseOrder extends Model
         return $this->hasMany(GoodsReceipt::class)->orderBy('id');
     }
 
+    /**
+     * Tagihan awal PO ini (dibandingkan dengan nilai barang diterima). Tagihan dari kelebihan barang
+     * (berita acara disetujui Admin) tidak termasuk di sini: lihat allPayments().
+     */
     public function payments(): HasMany
     {
+        return $this->hasMany(Payment::class)->whereNull('excess_delivery_id')->orderBy('id');
+    }
+
+    /** Semua tagihan PO ini: tagihan awal + tagihan baru dari setiap kelebihan barang yang disetujui Admin. */
+    public function allPayments(): HasMany
+    {
         return $this->hasMany(Payment::class)->orderBy('id');
+    }
+
+    /** Kelebihan barang dari vendor pada penerimaan PO ini (berita acara / menunggu diambil vendor). */
+    public function excessDeliveries(): HasMany
+    {
+        return $this->hasMany(ExcessDelivery::class)->orderBy('id');
     }
 
     public function vendor(): BelongsTo

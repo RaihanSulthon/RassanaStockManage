@@ -33,6 +33,7 @@ export default function ReceiptDetail() {
       <Card>
         <Table
           rows={r.items}
+          empty="Tidak ada barang PO yang diterima; surat jalan ini hanya berisi kelebihan barang (lihat menu Kelebihan Barang)."
           columns={[
             { label: 'Barang', render: (l) => <><span className="font-medium">{l.name}</span>{bahanInfo(l) && <span className="block text-xs text-slate-500">{bahanInfo(l)}</span>}</> },
             { label: 'Satuan', render: (l) => l.unit },

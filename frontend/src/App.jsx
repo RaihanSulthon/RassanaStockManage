@@ -18,6 +18,8 @@ import PrDetail from './pages/pr/PrDetail'
 import PrList from './pages/pr/PrList'
 import ReceiptDetail from './pages/receipts/ReceiptDetail'
 import ReceiptList from './pages/receipts/ReceiptList'
+import ExcessDetail from './pages/excess/ExcessDetail'
+import ExcessList from './pages/excess/ExcessList'
 import TransferDetail from './pages/transfers/TransferDetail'
 import TransferList from './pages/transfers/TransferList'
 import UrDetail from './pages/ur/UrDetail'
@@ -90,6 +92,9 @@ function App() {
           <Route element={<ProtectedRoute roles={[LOGISTIC, ADMIN, PURCHASING, FINANCE]} />}>
             <Route path="/receipts" element={<ReceiptList />} />
             <Route path="/receipts/:id" element={<ReceiptDetail />} />
+            {/* Kelebihan barang vendor: berita acara (Logistic -> Admin) / menunggu diambil vendor; hutangnya dibayar Finance. */}
+            <Route path="/excess" element={<ExcessList />} />
+            <Route path="/excess/:id" element={<ExcessDetail />} />
           </Route>
 
           {/* UR: dibuat Kitchen (USER), dievaluasi Logistic, dipantau Operation1 & role lain. */}

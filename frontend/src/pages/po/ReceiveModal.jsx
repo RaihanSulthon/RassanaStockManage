@@ -7,14 +7,30 @@ import { bahanInfo } from '../../lib/items'
 import DateInput from '../../components/DateInput'
 import { confirmDialog } from '../../lib/dialog'
 
-/** Logistic: terima barang & surat jalan dari vendor (bisa bertahap). Jumlah diisi sesuai barang aktual; stok gudang sebelum/sesudah ikut ditampilkan. */
+const EPS = 0.0005
+const num = (v) => Number(v || 0)
+const cellInput = 'w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm shadow-xs'
+const th = 'bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-500 first:rounded-l-lg last:rounded-r-lg'
+
+const EXCESS_ACTIONS = {
+  accept: 'Terima lewat berita acara',
+  return: 'Tidak diterima (menunggu diambil vendor)',
+}
+
+/**
+ * Logistic: terima barang & surat jalan dari vendor (bisa bertahap).
+ * - "Diterima" maksimal sebesar sisa PO; bila kurang, PO tetap terbuka untuk sisanya.
+ * - Kelebihan dari vendor dicatat terpisah: diterima lewat berita acara (tanda tangan Logistic & Admin,
+ *   stok bertambah setelah Admin approve) atau tidak diterima (menunggu diambil vendor, stok tetap).
+ */
 export default function ReceiveModal({ po, onClose, onDone }) {
+  const remainingOf = (i) => Math.max(0, num(i.remaining))
   const [form, setForm] = useState({
     delivery_note_number: '',
     received_date: todayISO(),
     note: '',
     // Default: sisa yang belum diterima
-    lines: Object.fromEntries(po.items.map((i) => [i.id, { qty: String(Math.max(0, i.remaining)), note: '' }])),
+    lines: Object.fromEntries(po.items.map((i) => [i.id, { qty: String(remainingOf(i)), excess: '', action: '', note: '' }])),
   })
   const [errors, setErrors] = useState({})
   const [error, setError] = useState('')
@@ -22,32 +38,51 @@ export default function ReceiveModal({ po, onClose, onDone }) {
   const stock = useApi(po.warehouse?.id ? '/stock/balances' : null, { location_id: po.warehouse?.id }).data?.data || {}
 
   const setLine = (id, patch) => setForm((f) => ({ ...f, lines: { ...f.lines, [id]: { ...f.lines[id], ...patch } } }))
+  // Jumlah melebihi sisa PO: pindahkan lebihnya ke kolom Kelebihan.
+  const moveToExcess = (i) => {
+    const l = form.lines[i.id]
+    const extra = num(l.qty) - remainingOf(i)
+    setLine(i.id, { qty: String(remainingOf(i)), excess: String(Math.round((num(l.excess) + extra) * 1000) / 1000) })
+  }
 
   const submit = async () => {
-    const lines = po.items.map((i) => ({ purchase_order_item_id: i.id, quantity_received: form.lines[i.id].qty === '' ? 0 : form.lines[i.id].qty, note: form.lines[i.id].note || null }))
-    const diffs = po.items.filter((i) => Number(form.lines[i.id].qty || 0) !== Math.max(0, i.remaining))
-    const ok = await confirmDialog(
-      diffs.length
-        ? {
-            title: 'Jumlah berbeda dari sisa PO',
-            message: `Ada ${diffs.length} barang yang jumlah diterimanya berbeda dari sisa PO. Selisih akan tercatat di riwayat.`,
-            tone: 'warning',
-            confirmText: 'Tetap simpan',
-          }
-        : {
-            title: 'Simpan penerimaan barang?',
-            message: 'Stok gudang akan bertambah sesuai jumlah yang diterima.',
-            icon: 'inbox',
-            confirmText: 'Ya, simpan',
-          },
-    )
+    const lines = po.items.map((i) => {
+      const l = form.lines[i.id]
+      return {
+        purchase_order_item_id: i.id,
+        quantity_received: l.qty === '' ? 0 : l.qty,
+        excess_quantity: num(l.excess) > 0 ? l.excess : null,
+        excess_action: num(l.excess) > 0 ? l.action || null : null,
+        note: l.note || null,
+      }
+    })
+    const short = po.items.filter((i) => num(form.lines[i.id].qty) + EPS < remainingOf(i))
+    const excess = po.items.filter((i) => num(form.lines[i.id].excess) > 0)
+    const accept = excess.filter((i) => form.lines[i.id].action === 'accept')
+    const ret = excess.filter((i) => form.lines[i.id].action === 'return')
+    const names = (list) => list.map((i) => i.name).join(', ')
+
+    const ok = await confirmDialog({
+      title: 'Simpan penerimaan barang?',
+      message: short.length || excess.length
+        ? 'Jumlah yang diterima tidak sama persis dengan sisa PO. Periksa ringkasan di bawah.'
+        : 'Stok gudang akan bertambah sesuai jumlah yang diterima.',
+      details: [
+        short.length > 0 && ['Kurang dari PO', `${names(short)} (PO tetap terbuka untuk sisanya)`],
+        accept.length > 0 && ['Kelebihan diterima', `${names(accept)} → dibuat berita acara, stok bertambah setelah Admin menyetujui`],
+        ret.length > 0 && ['Kelebihan tidak diterima', `${names(ret)} → menunggu diambil vendor, stok tidak berubah`],
+      ].filter(Boolean),
+      tone: short.length || excess.length ? 'warning' : 'primary',
+      icon: 'inbox',
+      confirmText: 'Ya, simpan',
+    })
     if (!ok) return
     setBusy(true)
     setErrors({})
     setError('')
     try {
       const res = await api.post(`/purchase-orders/${po.id}/receipts`, { ...form, items: lines })
-      onDone(res.data.data)
+      onDone(res.data.data, { accept: accept.length > 0, ret: ret.length > 0 })
     } catch (err) {
       if (err.response?.status === 422) setErrors(err.response.data.errors || {})
       setError(errorMessage(err))
@@ -56,8 +91,10 @@ export default function ReceiveModal({ po, onClose, onDone }) {
     }
   }
 
+  const err = (idx, k) => errors[`items.${idx}.${k}`]?.[0]
+
   return (
-    <Modal title={`Terima Barang · ${po.number}`} onClose={onClose} wide>
+    <Modal title={`Terima Barang · ${po.number}`} onClose={onClose} size="2xl">
       <Alert>{error}</Alert>
       <div className="mb-5 grid gap-4 sm:grid-cols-3">
         <Field label="No. surat jalan" error={errors.delivery_note_number?.[0]}>
@@ -71,41 +108,70 @@ export default function ReceiveModal({ po, onClose, onDone }) {
         </Field>
       </div>
 
-      <p className="mb-3 text-sm text-slate-500">Cek barang sesuai surat jalan & PO. Isi jumlah aktual yang diterima (0 jika belum datang).</p>
+      <div className="mb-3 space-y-1 text-sm text-slate-500">
+        <p>Cek barang sesuai surat jalan & PO. Isi jumlah aktual yang diterima, <b>maksimal sebesar sisa PO</b> (0 jika belum datang). Bila kurang, PO tetap terbuka untuk sisanya.</p>
+        <p>Bila vendor mengirim lebih, isi lebihnya di kolom <b>Kelebihan</b> lalu pilih: diterima lewat berita acara (perlu tanda tangan Logistic & Admin) atau tidak diterima (menunggu diambil vendor).</p>
+      </div>
       <div className="-mx-1 overflow-x-auto px-1">
         <table className="w-full text-left text-sm">
           <thead>
             <tr>
-              <th className="bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-500 first:rounded-l-lg last:rounded-r-lg">Barang</th>
-              <th className="bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-500 first:rounded-l-lg last:rounded-r-lg text-right">Dipesan</th>
-              <th className="bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-500 first:rounded-l-lg last:rounded-r-lg text-right">Sudah diterima</th>
-              <th className="bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-500 first:rounded-l-lg last:rounded-r-lg text-right">Sisa</th>
-              <th className="bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-500 first:rounded-l-lg last:rounded-r-lg text-right">Stok gudang sekarang</th>
-              <th className="w-32 py-2 pr-2">Diterima sekarang</th>
-              <th className="bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-500 first:rounded-l-lg last:rounded-r-lg text-right">Stok sesudah</th>
-              <th className="bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-500 first:rounded-l-lg last:rounded-r-lg">Catatan</th>
+              <th className={th}>Barang</th>
+              <th className={`${th} text-right`}>Dipesan</th>
+              <th className={`${th} text-right`}>Sudah diterima</th>
+              <th className={`${th} text-right`}>Sisa</th>
+              <th className={`${th} text-right`}>Stok gudang sekarang</th>
+              <th className={`${th} w-32`}>Diterima sekarang</th>
+              <th className={`${th} w-56`}>Kelebihan</th>
+              <th className={`${th} text-right`}>Stok sesudah</th>
+              <th className={th}>Catatan</th>
             </tr>
           </thead>
           <tbody>
             {po.items.map((i, idx) => {
-              const after = Number(i.remaining) - Number(form.lines[i.id].qty || 0)
+              const l = form.lines[i.id]
+              const rem = remainingOf(i)
+              const qty = num(l.qty)
+              const over = qty - rem
+              const short = rem - qty
               const before = Number(stock[i.item_id] ?? 0)
+              const hasExcess = num(l.excess) > 0
               return (
                 <tr key={i.id} className="border-b border-slate-100 align-top last:border-0">
                   <td className="px-3 py-2.5 font-medium text-slate-900">{i.name} <span className="font-normal text-slate-400">({i.unit})</span>{bahanInfo(i) && <span className="block text-xs font-normal text-slate-500">{bahanInfo(i)}</span>}</td>
                   <td className="px-3 py-2.5 text-right">{formatQty(i.quantity)}</td>
                   <td className="px-3 py-2.5 text-right">{formatQty(i.quantity_received)}</td>
-                  <td className="px-3 py-2.5 text-right">{formatQty(Math.max(0, i.remaining))}</td>
+                  <td className="px-3 py-2.5 text-right font-semibold">{formatQty(rem)}</td>
                   <td className="px-3 py-2.5 text-right text-slate-500">{formatQty(before)}</td>
                   <td className="px-3 py-2.5">
-                    <input type="number" min="0" step="any" value={form.lines[i.id].qty} onChange={(e) => setLine(i.id, { qty: e.target.value })} className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm shadow-xs" />
-                    {after > 0.0005 && <p className="mt-1 text-xs text-amber-600">Masih kurang {formatQty(after)}</p>}
-                    {after < -0.0005 && <p className="mt-1 text-xs text-blue-600">Lebih {formatQty(-after)}</p>}
-                    {errors[`items.${idx}.quantity_received`] && <p className="mt-1 text-xs text-red-600">{errors[`items.${idx}.quantity_received`][0]}</p>}
+                    <input type="number" min="0" max={rem} step="any" value={l.qty} onChange={(e) => setLine(i.id, { qty: e.target.value })} className={`${cellInput} ${over > EPS ? 'border-red-400' : ''}`} />
+                    {short > EPS && <p className="mt-1 text-xs text-amber-600">Masih kurang {formatQty(short)}</p>}
+                    {over > EPS && (
+                      <p className="mt-1 text-xs text-red-600">
+                        Maksimal {formatQty(rem)} (sisa PO).{' '}
+                        <button type="button" className="font-semibold underline" onClick={() => moveToExcess(i)}>Pindahkan {formatQty(over)} ke Kelebihan</button>
+                      </p>
+                    )}
+                    {err(idx, 'quantity_received') && <p className="mt-1 text-xs text-red-600">{err(idx, 'quantity_received')}</p>}
                   </td>
-                  <td className="px-3 py-2.5 text-right font-semibold text-slate-900">{formatQty(before + Number(form.lines[i.id].qty || 0))}</td>
                   <td className="px-3 py-2.5">
-                    <input value={form.lines[i.id].note} onChange={(e) => setLine(i.id, { note: e.target.value })} className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm shadow-xs" maxLength={255} />
+                    <input type="number" min="0" step="any" placeholder="0" value={l.excess} onChange={(e) => setLine(i.id, { excess: e.target.value })} className={cellInput} />
+                    {hasExcess && (
+                      <select value={l.action} onChange={(e) => setLine(i.id, { action: e.target.value })} className={`${cellInput} mt-1.5 ${err(idx, 'excess_action') ? 'border-red-400' : ''}`}>
+                        <option value="">— Pilih tindakan —</option>
+                        {Object.entries(EXCESS_ACTIONS).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                      </select>
+                    )}
+                    {hasExcess && short > EPS && <p className="mt-1 text-xs text-amber-600">Kelebihan hanya bisa dicatat bila "Diterima sekarang" = sisa PO.</p>}
+                    {err(idx, 'excess_quantity') && <p className="mt-1 text-xs text-red-600">{err(idx, 'excess_quantity')}</p>}
+                    {err(idx, 'excess_action') && <p className="mt-1 text-xs text-red-600">{err(idx, 'excess_action')}</p>}
+                  </td>
+                  <td className="px-3 py-2.5 text-right font-semibold text-slate-900">
+                    {formatQty(before + Math.min(qty, rem))}
+                    {hasExcess && l.action === 'accept' && <span className="block text-xs font-normal text-slate-500">+{formatQty(l.excess)} setelah BA disetujui</span>}
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <input value={l.note} onChange={(e) => setLine(i.id, { note: e.target.value })} className={cellInput} maxLength={255} />
                   </td>
                 </tr>
               )

@@ -10,7 +10,8 @@ use App\Models\User;
 /**
  * PO: Purchasing membuat (barang & jumlah persis dari PR) & mengirim ke vendor,
  * Finance boleh mengubah barang & jumlah, menyetujui/menolak & membayar,
- * Operation (gudang tujuan) mencatat penerimaan barang.
+ * Logistic (gudang tujuan) mencatat penerimaan barang (maksimal sebesar sisa PO; kelebihan lewat
+ * ExcessDelivery), Admin satu-satunya yang boleh menutup PO secara manual.
  */
 class PurchaseOrderPolicy
 {
@@ -82,10 +83,19 @@ class PurchaseOrderPolicy
             && $po->status->receivable();
     }
 
-    /** Tutup PO yang tidak akan dikirim lengkap oleh vendor. */
+    /**
+     * Tutup PO secara manual (darurat): hanya Admin, apa pun situasinya (kurang/lebih).
+     * Dalam alur normal PO selesai otomatis ("Diterima Lengkap") begitu semua barang diterima.
+     */
     public function close(User $actor, PurchaseOrder $po): bool
     {
-        return $actor->hasRole(Role::Purchasing) && $po->status->receivable();
+        return $actor->hasRole(Role::Admin) && $po->status->receivable();
+    }
+
+    /** Cetak daftar PO terbuka (sisa yang belum diterima). Logistic hanya gudangnya & tanpa harga. */
+    public function exportOpen(User $actor): bool
+    {
+        return $actor->role->isPrivileged() || $actor->hasRole(Role::Logistic);
     }
 
     /** Finance mencatat tagihan setelah ada barang diterima gudang. */

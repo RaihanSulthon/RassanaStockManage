@@ -12,12 +12,36 @@ const METHODS = { transfer: 'Transfer Bank', tunai: 'Tunai', lainnya: 'Lainnya' 
 /**
  * Finance: cek data PO + surat jalan + penerimaan gudang, siapkan pembayaran (catat tagihan),
  * lalu lakukan pembayaran.
+ * Satu PO bisa punya beberapa tagihan: tagihan awal PO + tagihan baru (dibuat otomatis saat Admin menyetujui
+ * berita acara kelebihan barang). Di halaman PO semua tagihan tampil; ringkasan tagihan awal dihitung terpisah.
+ * excess: dipakai di halaman berita acara kelebihan barang; po = dokumen berita acara.
  */
-export default function PaymentSection({ po, onChanged }) {
+export default function PaymentSection({ po, onChanged, excess = false }) {
   const [modal, setModal] = useState(null) // { mode: 'prepare' | 'edit' | 'pay', payment? }
   const [message, setMessage] = useState(null)
   const s = po.summary || {}
   const diff = Math.round(((s.invoice_total || 0) - (s.received_value || 0)) * 100) / 100
+  const regular = (po.payments || []).filter((p) => p.kind !== 'excess')
+  const extra = (po.payments || []).filter((p) => p.kind === 'excess')
+  const cards = excess
+    ? [
+        ['Nilai kelebihan barang', s.total],
+        ['Total tagihan', s.invoice_total],
+        ['Sudah dibayar', s.paid_total],
+        ['Belum dibayar', Math.max(0, (s.total || 0) - (s.paid_total || 0))],
+      ]
+    : [
+        ['Total PO', s.total],
+        ['Nilai barang diterima', s.received_value],
+        ['Tagihan awal PO', s.invoice_total],
+        ['Sudah dibayar (tagihan awal)', s.paid_total],
+        ...(extra.length
+          ? [
+              ['Tagihan kelebihan barang', s.excess_invoice_total],
+              ['Sudah dibayar (kelebihan barang)', s.excess_paid_total],
+            ]
+          : []),
+      ]
 
   const remove = async (p) => {
     const ok = await confirmDialog({
@@ -44,39 +68,55 @@ export default function PaymentSection({ po, onChanged }) {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
           <Icon name="wallet" className="h-5 w-5 text-brand-600" />
-          Pembayaran ke Vendor
+          {excess ? 'Tagihan Kelebihan Barang' : 'Tagihan & Pembayaran ke Vendor'}
         </h2>
         {po.can.pay && (
           <Button size="sm" onClick={() => setModal({ mode: 'prepare' })}>
             <Icon name="plus" className="h-4 w-4" strokeWidth={2.25} />
-            Siapkan Pembayaran
+            {excess ? 'Tambah Tagihan' : 'Siapkan Pembayaran'}
           </Button>
         )}
       </div>
       <Alert kind={message?.kind}>{message?.text}</Alert>
+      {excess ? (
+        <p className="mb-4 text-sm text-slate-500">
+          Tagihan dibuat otomatis saat Admin menyetujui berita acara, sebagai tagihan baru untuk {po.purchase_order?.number}, terpisah dari tagihan awal PO.
+          No. tagihan awalnya diisi nomor berita acara; Finance bisa menggantinya dengan no. invoice vendor lewat Edit.
+        </p>
+      ) : (
+        extra.length > 0 && (
+          <p className="mb-4 text-sm text-slate-500">
+            PO ini punya {extra.length} tagihan baru dari kelebihan barang yang disetujui Admin untuk disimpan di gudang, di luar tagihan awal PO.
+          </p>
+        )
+      )}
 
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          ['Total PO', s.total],
-          ['Nilai barang diterima', s.received_value],
-          ['Total tagihan', s.invoice_total],
-          ['Sudah dibayar', s.paid_total],
-        ].map(([l, v]) => (
+        {cards.map(([l, v]) => (
           <div key={l} className="rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3">
             <div className="text-xs font-medium text-slate-500">{l}</div>
             <div className="mt-1 text-lg font-bold tracking-tight text-slate-900 tabular-nums">{formatMoney(v || 0)}</div>
           </div>
         ))}
       </div>
-      {po.payments?.length > 0 && Math.abs(diff) > 0.005 && (
-        <Alert kind="warn">Total tagihan {diff > 0 ? 'lebih besar' : 'lebih kecil'} {formatMoney(Math.abs(diff))} dibanding nilai barang yang diterima gudang. Cek kembali surat jalan & penerimaan.</Alert>
+      {(excess ? po.payments?.length > 0 : regular.length > 0) && Math.abs(diff) > 0.005 && (
+        <Alert kind="warn">Total tagihan {diff > 0 ? 'lebih besar' : 'lebih kecil'} {formatMoney(Math.abs(diff))} dibanding {excess ? 'nilai kelebihan barang' : 'nilai barang yang diterima gudang (tagihan kelebihan barang tidak dihitung)'}. Cek kembali surat jalan & penerimaan.</Alert>
       )}
 
       <Table
         empty="Belum ada tagihan yang dicatat."
         rows={po.payments}
         columns={[
-          { label: 'Nomor', render: (p) => <span className="font-medium">{p.number}</span> },
+          { label: 'Nomor', render: (p) => <span className="font-medium whitespace-nowrap">{p.number}</span> },
+          {
+            label: 'Jenis',
+            render: (p) => (
+              <div className="min-w-48">
+                <span className={`font-medium ${p.kind === 'excess' ? 'text-orange-700' : 'text-slate-700'}`}>{p.kind_label}</span>
+                {p.description && <span className="block text-xs text-slate-500">{p.description}</span>}
+              </div>
+            ),
+          },
           { label: 'No. tagihan', render: (p) => p.invoice_number },
           { label: 'Tgl tagihan', render: (p) => formatDate(p.invoice_date) },
           { label: 'Nominal', className: 'text-right', render: (p) => formatMoney(p.invoice_amount) },
@@ -111,6 +151,7 @@ export default function PaymentSection({ po, onChanged }) {
       {modal && (
         <PaymentModal
           po={po}
+          createUrl={excess ? `/excess-deliveries/${po.id}/payments` : `/purchase-orders/${po.id}/payments`}
           modal={modal}
           onClose={() => setModal(null)}
           onDone={(text) => {
@@ -153,7 +194,7 @@ export function BankAccounts({ payment: p, className = '' }) {
 
 const BANK_KEYS = ['source_bank', 'source_account_number', 'destination_bank', 'destination_account_number', 'destination_account_name']
 
-function PaymentModal({ po, modal, onClose, onDone }) {
+function PaymentModal({ po, createUrl, modal, onClose, onDone }) {
   const p = modal.payment
   const paying = modal.mode === 'pay'
   const [form, setForm] = useState(
@@ -223,7 +264,7 @@ function PaymentModal({ po, modal, onClose, onDone }) {
     try {
       if (paying) await api.post(`/payments/${p.id}/pay`, form)
       else if (p) await api.put(`/payments/${p.id}`, form)
-      else await api.post(`/purchase-orders/${po.id}/payments`, form)
+      else await api.post(createUrl, form)
       onDone(paying ? 'Pembayaran tercatat.' : 'Pembayaran disiapkan.')
     } catch (err) {
       if (err.response?.status === 422) setErrors(err.response.data.errors || {})

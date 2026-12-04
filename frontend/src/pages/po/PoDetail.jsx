@@ -206,8 +206,9 @@ export default function PoDetail() {
   };
   const close = async () => {
     const note = await promptDialog({
-      title: "Tutup PO?",
-      message: "PO yang ditutup tidak bisa menerima barang lagi dari vendor.",
+      title: "Tutup PO? (khusus Admin)",
+      message:
+        "Gunakan hanya bila mendesak, mis. vendor tidak bisa mengirim sisa barang. PO yang ditutup tidak bisa menerima barang lagi dari vendor, dan sisanya tidak lagi tercetak sebagai PO terbuka.",
       label: "Alasan PO ditutup",
       placeholder: "mis. vendor tidak bisa mengirim sisa barang",
       tone: "danger",
@@ -624,7 +625,7 @@ export default function PoDetail() {
               )}
               {can.close && (
                 <Button variant="secondary" disabled={busy} onClick={close}>
-                  Tutup PO
+                  Tutup PO (Admin)
                 </Button>
               )}
               {can.receive && (
@@ -696,11 +697,16 @@ export default function PoDetail() {
                     { label: "Catatan", render: (l) => l.note || "-" },
                   ]}
                   rows={r.items}
+                  empty="Tidak ada barang PO yang diterima; surat jalan ini hanya berisi kelebihan barang."
                 />
               </div>
             ))}
           </div>
         </Card>
+      )}
+
+      {!isNew && doc.excess_deliveries?.length > 0 && (
+        <ExcessSection list={doc.excess_deliveries} prices={prices} />
       )}
 
       {!isNew && prices && (
@@ -720,14 +726,96 @@ export default function PoDetail() {
         <ReceiveModal
           po={doc}
           onClose={() => setReceiving(false)}
-          onDone={(data) => {
+          onDone={(data, excess) => {
             setReceiving(false);
             d.apply(data);
             d.setMessage(null);
-            toast("Penerimaan barang tercatat. Stok gudang sudah bertambah.");
+            toast(
+              [
+                "Penerimaan barang tercatat.",
+                data.status === "received"
+                  ? "PO sudah diterima lengkap."
+                  : "PO tetap terbuka untuk sisa barang.",
+                excess?.accept &&
+                  "Berita acara kelebihan barang dibuat: tanda tangani lalu kirim ke Admin.",
+                excess?.ret &&
+                  "Kelebihan yang tidak diterima menunggu diambil vendor.",
+              ]
+                .filter(Boolean)
+                .join(" "),
+            );
           }}
         />
       )}
     </div>
+  );
+}
+
+/** Kelebihan barang dari vendor atas PO ini (berita acara / menunggu diambil vendor). */
+function ExcessSection({ list, prices }) {
+  return (
+    <Card>
+      <div className="mb-3">
+        <h2 className="text-base font-semibold text-slate-900">
+          Kelebihan Barang dari Vendor ({list.length})
+        </h2>
+        <p className="mt-0.5 text-sm text-slate-500">
+          Tidak dihitung sebagai jumlah diterima PO. Kelebihan yang disetujui
+          Admin lewat berita acara menjadi tagihan baru untuk PO ini (lihat
+          bagian Tagihan & Pembayaran).
+        </p>
+      </div>
+      <Table
+        rows={list}
+        columns={[
+          {
+            label: "Nomor",
+            render: (e) => (
+              <Link
+                to={`/excess/${e.id}`}
+                className="link font-semibold whitespace-nowrap"
+              >
+                {e.number}
+              </Link>
+            ),
+          },
+          { label: "Surat jalan", render: (e) => e.delivery_note_number },
+          { label: "Tgl datang", render: (e) => formatDate(e.received_date) },
+          {
+            label: "Barang",
+            render: (e) =>
+              e.items.map((l) => (
+                <span key={l.id} className="block">
+                  {l.name}: <b>{formatQty(l.quantity)}</b> {l.unit}
+                </span>
+              )),
+          },
+          ...(prices
+            ? [
+                {
+                  label: "Nilai",
+                  className: "text-right",
+                  render: (e) => formatMoney(e.total),
+                },
+              ]
+            : []),
+          {
+            label: "Status",
+            render: (e) => (
+              <StatusBadge status={e.status} label={e.status_label} />
+            ),
+          },
+          {
+            label: "",
+            className: "text-right",
+            render: (e) => (
+              <Link to={`/excess/${e.id}`} className="link">
+                Buka
+              </Link>
+            ),
+          },
+        ]}
+      />
+    </Card>
   );
 }

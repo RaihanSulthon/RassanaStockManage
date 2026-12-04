@@ -32,7 +32,7 @@ class LocationPurger
             ->whereIn('field_id', $locIds)->orWhereIn('warehouse_id', $locIds)
             ->pluck('id')->all();
 
-        $prIds = $poIds = $grIds = $paymentIds = [];
+        $prIds = $poIds = $grIds = $paymentIds = $excessIds = [];
         if ($isWarehouse) {
             $prIds = DB::table('purchase_requisitions')
                 ->where('warehouse_id', $location->id)->orWhereIn('user_request_id', $urIds)
@@ -43,7 +43,12 @@ class LocationPurger
             $grIds = DB::table('goods_receipts')
                 ->where('warehouse_id', $location->id)->orWhereIn('purchase_order_id', $poIds)
                 ->pluck('id')->all();
-            $paymentIds = DB::table('payments')->whereIn('purchase_order_id', $poIds)->pluck('id')->all();
+            $excessIds = DB::table('excess_deliveries')
+                ->where('warehouse_id', $location->id)->orWhereIn('purchase_order_id', $poIds)
+                ->pluck('id')->all();
+            $paymentIds = DB::table('payments')
+                ->whereIn('purchase_order_id', $poIds)->orWhereIn('excess_delivery_id', $excessIds)
+                ->pluck('id')->all();
         }
 
         $transferIds = DB::table('transfers')
@@ -59,6 +64,7 @@ class LocationPurger
             'purchase_requisition' => $prIds,
             'purchase_order' => $poIds,
             'goods_receipt' => $grIds,
+            'excess_delivery' => $excessIds,
             'payment' => $paymentIds,
             'transfer' => $transferIds,
             'usage' => $usageIds,
@@ -79,6 +85,7 @@ class LocationPurger
             'purchase_requisitions' => count($p['purchase_requisition']),
             'purchase_orders' => count($p['purchase_order']),
             'goods_receipts' => count($p['goods_receipt']),
+            'excess_deliveries' => count($p['excess_delivery']),
             'payments' => count($p['payment']),
             'transfers' => count($p['transfer']),
             'usages' => count($p['usage']),
@@ -89,7 +96,7 @@ class LocationPurger
     {
         DB::transaction(function () use ($location) {
             $p = $this->plan($location);
-            $docs = array_intersect_key($p, array_flip(['user_request', 'purchase_requisition', 'purchase_order', 'goods_receipt', 'payment', 'transfer', 'usage']));
+            $docs = array_intersect_key($p, array_flip(['user_request', 'purchase_requisition', 'purchase_order', 'goods_receipt', 'excess_delivery', 'payment', 'transfer', 'usage']));
 
             // 1. Stok lokasi ini (dan barang milik gudang ini) dibuang.
             $this->stockQuery('stock_movements', $p)->delete();
@@ -111,6 +118,7 @@ class LocationPurger
                 DB::table('purchase_requisitions')->whereIn('user_request_id', $p['user_request'])->update(['user_request_id' => null]);
             }
             DB::table('payments')->whereIn('id', $p['payment'])->delete();
+            DB::table('excess_deliveries')->whereIn('id', $p['excess_delivery'])->delete();
             DB::table('goods_receipts')->whereIn('id', $p['goods_receipt'])->delete();
             DB::table('purchase_orders')->whereIn('id', $p['purchase_order'])->delete();
             DB::table('purchase_requisitions')->whereIn('id', $p['purchase_requisition'])->delete();

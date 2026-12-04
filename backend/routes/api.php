@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\ExcessDeliveryController;
 use App\Http\Controllers\GoodsReceiptController;
 use App\Http\Controllers\GrafikController;
 use App\Http\Controllers\ItemController;
@@ -46,8 +47,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/locations/{location}/force', [LocationController::class, 'forceDestroy']);
     });
 
-    // Barang per gudang: Admin, Purchasing, Finance, dan Logistic (gudangnya sendiri, tanpa harga).
-    Route::middleware('role:admin,purchasing,finance,logistic')->group(function () {
+    // Barang per gudang: tambah/ubah/hapus (termasuk harga & stok awal) hanya Admin. Role lain hanya melihat.
+    Route::middleware('role:admin')->group(function () {
         Route::apiResource('items', ItemController::class)->only(['store', 'update', 'destroy']);
     });
 
@@ -63,7 +64,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/stock/report', [StockController::class, 'report']);
     Route::get('/stock/movements', [StockController::class, 'movements']);
     Route::get('/stock/report/export/{format}', [StockController::class, 'export']);
-    Route::post('/stock/adjustments', [StockController::class, 'adjust']);
+    Route::post('/stock/adjustments', [StockController::class, 'adjust']); // hanya Admin (dicek di controller)
 
     // ---------- Pemakaian harian (lapangan) ----------
     // Didaftarkan sebelum apiResource supaya "export" tidak dianggap {usage}.
@@ -81,6 +82,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/purchase-requisitions/{purchase_requisition}/export/{format}', [PurchaseRequisitionController::class, 'export']);
 
     // ---------- PO + penerimaan + pembayaran ----------
+    // Didaftarkan sebelum apiResource supaya "open" tidak dianggap {purchase_order}.
+    Route::get('/purchase-orders/open/export/{format}', [PurchaseOrderController::class, 'exportOpen']);
     Route::apiResource('purchase-orders', PurchaseOrderController::class);
     Route::prefix('/purchase-orders/{purchase_order}')->group(function () {
         Route::post('/submit', [PurchaseOrderController::class, 'submit']);
@@ -106,6 +109,20 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/goods-receipts', [GoodsReceiptController::class, 'index']);
     Route::get('/goods-receipts/{goods_receipt}', [GoodsReceiptController::class, 'show']);
     Route::get('/goods-receipts/{goods_receipt}/export/{format}', [GoodsReceiptController::class, 'export']);
+
+    // ---------- Kelebihan barang dari vendor (berita acara / menunggu diambil vendor) ----------
+    Route::get('/excess-deliveries/export/{format}', [ExcessDeliveryController::class, 'exportRecap']);
+    Route::get('/excess-deliveries', [ExcessDeliveryController::class, 'index']);
+    Route::prefix('/excess-deliveries/{excess_delivery}')->group(function () {
+        Route::get('/', [ExcessDeliveryController::class, 'show']);
+        Route::post('/sign', [ExcessDeliveryController::class, 'sign']);
+        Route::post('/decline', [ExcessDeliveryController::class, 'decline']);
+        Route::post('/approve', [ExcessDeliveryController::class, 'approve']);
+        Route::post('/reject', [ExcessDeliveryController::class, 'reject']);
+        Route::post('/pickup', [ExcessDeliveryController::class, 'pickup']);
+        Route::post('/payments', [ExcessDeliveryController::class, 'storePayment']);
+        Route::get('/export/{format}', [ExcessDeliveryController::class, 'export']);
+    });
 
     // ---------- Pengiriman gudang -> lapangan ----------
     Route::get('/transfers/export/{format}', [TransferController::class, 'exportRecap']);
