@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import LineItemsEditor, { newLine } from "../../components/LineItemsEditor";
 import {
   Alert,
@@ -81,8 +81,8 @@ const STEPS = [
 ];
 const stepIndex = {
   draft: 0,
-  revision: 0,
   pending_approval: 1,
+  rejected: 1,
   approved: 2,
   sent: 3,
   partially_received: 3,
@@ -94,7 +94,10 @@ export default function PoDetail() {
   const { id } = useParams();
   const [params] = useSearchParams();
   const prId = params.get("pr");
+  // PO baru pengganti PO yang ditolak Finance: vendor, estimasi tiba & catatan diisi dari PO lama.
+  const fromId = params.get("from");
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [receiving, setReceiving] = useState(false);
 
   const d = useDocument({
@@ -110,6 +113,8 @@ export default function PoDetail() {
 
   // PO baru dari PR: barang & jumlah dari PR, harga dari master barang
   const pr = useApi(isNew && prId ? `/purchase-requisitions/${prId}` : null)
+    .data?.data;
+  const fromPo = useApi(isNew && fromId ? `/purchase-orders/${fromId}` : null)
     .data?.data;
 
   // Barang & vendor mengikuti gudang tujuan PO
@@ -134,6 +139,18 @@ export default function PoDetail() {
       ),
     }));
   }, [pr, items, setForm]);
+  useEffect(() => {
+    if (!fromPo) return;
+    setForm((f) => ({
+      ...f,
+      vendor_id: fromPo.vendor?.id || f.vendor_id,
+      expected_date:
+        fromPo.expected_date && fromPo.expected_date >= todayISO()
+          ? fromPo.expected_date
+          : f.expected_date,
+      note: fromPo.note || f.note,
+    }));
+  }, [fromPo, setForm]);
 
   if (isNew && !prId) {
     return (
@@ -171,9 +188,7 @@ export default function PoDetail() {
   const can = doc?.can || {};
   const prices = isNew || can.view_prices;
   const editable = isNew || (can.update && editing);
-  // Barang & jumlah dari PR hanya boleh diubah Finance; Finance tidak mengubah vendor/tanggal/harga barang lama.
-  const linesEditable = editable && !isNew && !!can.update_lines;
-  const headerEditable = editable && !linesEditable;
+  // Hanya Purchasing yang mengubah PO (vendor/tanggal/catatan). Barang & jumlah selalu terkunci sesuai PR.
   // Harga selalu harga master barang (diisi Admin) dan tidak bisa diubah di PO.
   // Saat mengisi/mengedit, tampilkan harga master terkini (BE memakai harga itu saat menyimpan);
   // selain itu tampilkan harga yang tersimpan di PO.
@@ -190,18 +205,38 @@ export default function PoDetail() {
 
   const reject = async () => {
     const note = await promptDialog({
-      title: "Minta revisi PO?",
-      message: "PO akan dikembalikan ke Purchasing untuk diperbaiki.",
-      label: "Hal yang perlu direvisi",
-      placeholder: "mis. harga beras terlalu tinggi, mohon cek ulang ke vendor",
-      tone: "warning",
-      icon: "pencil",
-      confirmText: "Kembalikan ke Purchasing",
+      title: "Tolak PO ini?",
+      message:
+        "PO dibatalkan dan menjadi arsip. Purchasing akan membuat PO baru dari PR yang sama, atau mengembalikan PR ke Logistic bila jumlah / jenis barang perlu direvisi. Catatan Anda menjadi acuan perbaikannya.",
+      label: "Alasan ditolak / hal yang perlu diperbaiki",
+      placeholder: "mis. jumlah beras terlalu banyak untuk kebutuhan minggu ini",
+      tone: "danger",
+      icon: "x",
+      confirmText: "Tolak PO",
     });
     if (note === null) return;
     d.action("reject", "reject", {
       body: { note },
-      ok: "PO dikembalikan ke Purchasing untuk revisi.",
+      ok: "PO ditolak. Purchasing sudah diberi tahu.",
+    });
+  };
+  const returnPr = async () => {
+    const pr = doc.purchase_requisition;
+    const note = await promptDialog({
+      title: `Kembalikan ${pr.number} ke Logistic?`,
+      message:
+        "Logistic akan merevisi PR (jumlah / jenis barang) lalu mengirimkannya kembali kepada Anda untuk dibuatkan PO baru.",
+      label: "Hal yang perlu direvisi Logistic",
+      defaultValue: doc.rejection_note ? `Ditolak Finance: ${doc.rejection_note}` : "",
+      tone: "warning",
+      icon: "pencil",
+      confirmText: "Kembalikan ke Logistic",
+    });
+    if (note === null) return;
+    d.run("return_pr", async () => {
+      await api.post(`/purchase-requisitions/${pr.id}/return`, { note });
+      d.apply((await api.get(`/purchase-orders/${id}`)).data.data);
+      toast(`${pr.number} dikembalikan ke Logistic untuk direvisi.`);
     });
   };
   const close = async () => {
@@ -365,11 +400,50 @@ export default function PoDetail() {
               </Info>
             )}
           </dl>
-          {doc.status === "revision" && doc.revision_note && (
+          {doc.status === "rejected" && (
             <div className="mt-3">
-              <Alert kind="warn">
-                Catatan revisi dari Finance: {doc.revision_note}
+              <Alert>
+                <b>Ditolak Finance</b>
+                {doc.rejecter && ` oleh ${doc.rejecter.name}`} ·{" "}
+                {formatDateTime(doc.rejected_at)}
+                <span className="block">Alasan: {doc.rejection_note}</span>
+                <span className="block text-xs">
+                  PO ini dibatalkan dan hanya menjadi arsip (tetap bisa dicetak).
+                </span>
               </Alert>
+              {doc.replacement && (
+                <Alert kind="info">
+                  PO pengganti:{" "}
+                  <Link className="link" to={`/po/${doc.replacement.id}`}>
+                    {doc.replacement.number}
+                  </Link>
+                </Alert>
+              )}
+              {(can.create_replacement || can.return_pr) && (
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <span className="mr-auto text-sm text-slate-500">
+                    Masalah di vendor / tanggal? Buat PO baru. Masalah di
+                    jumlah / jenis barang? Kembalikan PR ke Logistic.
+                  </span>
+                  {can.return_pr && (
+                    <Button variant="secondary" disabled={busy} onClick={returnPr}>
+                      Kembalikan PR ke Logistic
+                    </Button>
+                  )}
+                  {can.create_replacement && (
+                    <Button
+                      disabled={busy}
+                      onClick={() =>
+                        navigate(
+                          `/po/new?pr=${doc.purchase_requisition.id}&from=${doc.id}`,
+                        )
+                      }
+                    >
+                      Buat PO Baru dari PR ini
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
           )}
           {doc.status === "closed" && doc.closed_note && (
@@ -380,6 +454,11 @@ export default function PoDetail() {
         </Card>
       )}
 
+      <RejectionHistory
+        list={isNew ? pr?.rejected_purchase_orders : doc.previous_rejections}
+        replacing={isNew}
+      />
+
       <Card>
         <Alert kind={d.message?.kind}>{d.message?.text}</Alert>
         {(isNew || editing || prices) && (
@@ -387,7 +466,7 @@ export default function PoDetail() {
             <Field label="Vendor" error={d.errors.vendor_id?.[0]}>
               <select
                 value={form.vendor_id}
-                disabled={!headerEditable}
+                disabled={!editable}
                 onChange={(e) =>
                   setForm({ ...form, vendor_id: e.target.value })
                 }
@@ -444,7 +523,7 @@ export default function PoDetail() {
             <Field label="Catatan (opsional)">
               <input
                 value={form.note}
-                disabled={!headerEditable}
+                disabled={!editable}
                 maxLength={1000}
                 onChange={(e) => setForm({ ...form, note: e.target.value })}
                 className={inputClass}
@@ -455,21 +534,13 @@ export default function PoDetail() {
         {d.errors.purchase_requisition_id && (
           <Alert>{d.errors.purchase_requisition_id[0]}</Alert>
         )}
-        {editable &&
-          (linesEditable ? (
-            <Alert kind="info">
-              Anda dapat mengubah, menambah, atau menghapus barang dan jumlah.
-              Harga satuan mengikuti harga master barang dari Admin dan tidak
-              dapat diubah.
-            </Alert>
-          ) : (
-            <Alert kind="info">
-              Jenis barang dan jumlah mengikuti PR dan tidak dapat diubah.
-              Perubahan barang/jumlah hanya dapat dilakukan oleh Finance saat
-              approval PO. Harga satuan mengikuti harga master barang dari Admin
-              dan tidak dapat diubah.
-            </Alert>
-          ))}
+        {editable && (
+          <Alert kind="info">
+            Jenis barang dan jumlah mengikuti PR dan tidak dapat diubah oleh
+            siapa pun. Harga satuan mengikuti harga master barang dari Admin
+            dan tidak dapat diubah.
+          </Alert>
+        )}
 
         <LineItemsEditor
           items={items}
@@ -481,7 +552,7 @@ export default function PoDetail() {
             }))
           }
           editable={editable}
-          lockItems={!linesEditable}
+          lockItems
           errors={d.errors}
           qtyLabel="Jumlah"
           extraColumns={columns}
@@ -554,15 +625,13 @@ export default function PoDetail() {
                     })
                   }
                 >
-                  {doc.status === "revision"
-                    ? "Kirim Ulang ke Finance"
-                    : "Kirim ke Finance untuk Approval"}
+                  Kirim ke Finance untuk Approval
                 </Button>
               )}
               {can.approve && (
                 <>
                   <Button variant="danger" disabled={busy} onClick={reject}>
-                    Minta Revisi
+                    Tolak PO
                   </Button>
                   <Button
                     variant="success"
@@ -719,8 +788,10 @@ export default function PoDetail() {
                   : "PO tetap terbuka untuk sisa barang.",
                 excess?.accept &&
                   "Berita acara kelebihan barang dibuat: tanda tangani lalu kirim ke Admin.",
+                excess?.hold &&
+                  "Kelebihan yang tidak diterima dititipkan sampai diambil pengirim (berita acara titipan).",
                 excess?.ret &&
-                  "Kelebihan yang tidak diterima menunggu diambil vendor.",
+                  "Kelebihan dibawa kembali pengirim.",
               ]
                 .filter(Boolean)
                 .join(" "),
@@ -732,7 +803,44 @@ export default function PoDetail() {
   );
 }
 
-/** Kelebihan barang dari vendor atas PO ini (berita acara / menunggu diambil vendor). */
+/**
+ * PO lain dari PR yang sama yang ditolak Finance, beserta catatannya. Saat membuat PO baru menjadi acuan perbaikan;
+ * saat Finance memeriksa PO pengganti, untuk memastikan catatan sebelumnya sudah diperbaiki.
+ */
+function RejectionHistory({ list, replacing }) {
+  if (!list?.length) return null;
+  return (
+    <Card>
+      <Alert kind="warn">
+        {replacing
+          ? "PO sebelumnya dari PR ini ditolak Finance. Perbaiki sesuai catatan berikut sebelum mengirim PO baru."
+          : "PO ini menggantikan PO yang sebelumnya ditolak Finance. Periksa apakah catatan berikut sudah diperbaiki."}
+      </Alert>
+      <ul className="space-y-2 text-sm">
+        {list.map((r) => (
+          <li key={r.id} className="rounded-lg border border-slate-200 px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {r.can_view === false ? (
+                <span className="font-semibold">{r.number}</span>
+              ) : (
+                <Link to={`/po/${r.id}`} className="link font-semibold">
+                  {r.number}
+                </Link>
+              )}
+              {r.vendor && <span className="text-slate-500">{r.vendor}</span>}
+              <span className="text-slate-500">
+                ditolak {r.rejecter || "Finance"} · {formatDateTime(r.rejected_at)}
+              </span>
+            </div>
+            <p className="mt-1 text-slate-700">Alasan: {r.note || "-"}</p>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+/** Kelebihan barang dari vendor atas PO ini (dibawa kembali / berita acara / dititipkan). */
 function ExcessSection({ list, prices }) {
   return (
     <Card>

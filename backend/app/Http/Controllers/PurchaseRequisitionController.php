@@ -23,7 +23,12 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-/** PR (Purchasing Requisition): Logistic (gudang) -> Purchasing. 1 UR -> 1 PR. */
+/**
+ * PR (Purchasing Requisition): Logistic (gudang) -> Purchasing. 1 UR -> 1 PR.
+ * Satu PR punya paling banyak satu PO aktif; PO yang ditolak Finance tetap tersimpan sebagai riwayat.
+ * Purchasing bisa mengembalikan PR ke Logistic untuk direvisi (mis. setelah PO ditolak karena jumlah / jenis / harga barang),
+ * lalu Logistic mengirim ulang dan Purchasing membuat PO baru dari PR yang sudah direvisi.
+ */
 class PurchaseRequisitionController extends Controller
 {
     use PresentsDocuments;
@@ -36,7 +41,7 @@ class PurchaseRequisitionController extends Controller
 
         $query = PurchaseRequisition::query()
             ->with(['warehouse:id,name,type', 'creator:id,name', 'userRequest:id,number', 'purchaseOrder:id,purchase_requisition_id,number,status'])
-            ->withCount('items');
+            ->withCount(['items', 'rejectedPurchaseOrders']);
 
         $actor->hasRole(Role::Logistic)
             ? $query->whereIn('warehouse_id', $actor->assignedLocationIds())
@@ -133,9 +138,17 @@ class PurchaseRequisitionController extends Controller
             if (! $pr->items()->exists()) {
                 throw ValidationException::withMessages(['items' => ['PR belum memiliki barang.']]);
             }
+            $resubmit = $pr->status === RequestStatus::Revision;
 
-            $pr->update(['status' => RequestStatus::Submitted, 'submitted_at' => now()]);
-            $pr->addLog($actor, 'submitted', ['to' => 'purchasing']);
+            $pr->update(['status' => RequestStatus::Submitted, 'submitted_at' => now(), 'revision_note' => null]);
+            $pr->addLog($actor, $resubmit ? 'resubmitted' : 'submitted', ['to' => 'purchasing']);
+
+            if ($resubmit) {
+                Notifier::role(Role::Purchasing, "PR sudah direvisi: {$pr->number}",
+                    "{$actor->name} mengirim ulang PR dari gudang {$pr->warehouse->name} setelah direvisi. Buat PO baru dari PR ini.", "/pr/{$pr->id}");
+
+                return;
+            }
 
             if ($pr->userRequest) {
                 $pr->userRequest->update(['status' => RequestStatus::Processed, 'processed_at' => now()]);
@@ -146,6 +159,30 @@ class PurchaseRequisitionController extends Controller
 
             Notifier::role(Role::Purchasing, "PR baru: {$pr->number}",
                 "{$actor->name} mengirim PR dari gudang {$pr->warehouse->name}.", "/pr/{$pr->id}");
+        });
+
+        return response()->json(['data' => $this->present($this->load($purchaseRequisition->refresh()), $actor)]);
+    }
+
+    /**
+     * Purchasing mengembalikan PR ke Logistic untuk direvisi (wajib dengan catatan), mis. karena PO-nya ditolak Finance
+     * akibat jumlah / jenis / harga barang. Logistic merevisi lalu mengirim ulang ke Purchasing.
+     */
+    public function sendBack(Request $request, PurchaseRequisition $purchaseRequisition): JsonResponse
+    {
+        $actor = $request->user();
+        $data = $request->validate(['note' => ['required', 'string', 'max:1000']], ['note.required' => 'Tuliskan hal yang perlu direvisi Logistic.']);
+
+        DB::transaction(function () use ($purchaseRequisition, $actor, $data) {
+            $pr = PurchaseRequisition::lockForUpdate()->findOrFail($purchaseRequisition->id);
+            Gate::authorize('sendBack', $pr);
+
+            $pr->update(['status' => RequestStatus::Revision, 'revision_note' => $data['note'], 'returned_by' => $actor->id, 'returned_at' => now()]);
+            $pr->addLog($actor, 'returned_to_logistic', ['note' => $data['note']]);
+
+            Notifier::role(Role::Logistic, "PR perlu revisi: {$pr->number}",
+                "{$actor->name} (Purchasing) mengembalikan PR untuk direvisi: {$data['note']}. Perbaiki lalu kirim ulang ke Purchasing.",
+                "/pr/{$pr->id}", $pr->warehouse_id);
         });
 
         return response()->json(['data' => $this->present($this->load($purchaseRequisition->refresh()), $actor)]);
@@ -167,7 +204,7 @@ class PurchaseRequisitionController extends Controller
         $pr = $this->load($purchaseRequisition);
         $stock = StockService::balances($pr->warehouse_id);
 
-        return (new DocumentExport('Purchasing Requisition (PR)', $pr->number))
+        $doc = (new DocumentExport('Purchasing Requisition (PR)', $pr->number))
             ->meta('Nomor PR', $pr->number)
             ->meta('Status', $pr->status->labelFor('pr'))
             ->meta('Gudang', $pr->warehouse->name)
@@ -176,8 +213,12 @@ class PurchaseRequisitionController extends Controller
             ->meta('Dibuat oleh', $pr->creator->name)
             ->meta('Tanggal kirim', Fmt::datetime($pr->submitted_at))
             ->meta('Dibutuhkan tanggal', Fmt::date($pr->needed_date))
-            ->meta('Catatan', $pr->note)
-            ->table(null, [
+            ->meta('Catatan', $pr->note);
+        if ($pr->status === RequestStatus::Revision) {
+            $doc->meta('Catatan revisi dari Purchasing', $pr->revision_note);
+        }
+
+        return $doc->table(null, [
                 ['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Penyimpanan'], ['label' => 'Satuan'],
                 ['label' => 'Stok Gudang', 'type' => 'qty'], ['label' => 'Min', 'type' => 'qty'], ['label' => 'Max', 'type' => 'qty'],
                 ['label' => 'Jumlah Diminta', 'type' => 'qty'], ['label' => 'Catatan'],
@@ -222,7 +263,8 @@ class PurchaseRequisitionController extends Controller
     private function load(PurchaseRequisition $pr): PurchaseRequisition
     {
         return $pr->load(['items.item', 'warehouse.children', 'creator:id,name', 'userRequest.field',
-            'purchaseOrder:id,purchase_requisition_id,number,status', 'logs.user']);
+            'purchaseOrder:id,purchase_requisition_id,number,status', 'returner:id,name',
+            'rejectedPurchaseOrders.vendor:id,name', 'rejectedPurchaseOrders.rejecter:id,name', 'logs.user']);
     }
 
     private function present(PurchaseRequisition $pr, User $actor, bool $full = true): array
@@ -243,10 +285,14 @@ class PurchaseRequisitionController extends Controller
             'items_count' => $pr->items_count ?? $pr->items->count(),
             'user_request' => $pr->userRequest?->only(['id', 'number']),
             'purchase_order' => $pr->purchaseOrder?->only(['id', 'number']),
+            'rejected_po_count' => $pr->rejected_purchase_orders_count ?? $pr->rejectedPurchaseOrders->count(),
+            'revision_note' => $pr->revision_note,
+            'returned_at' => $pr->returned_at,
             'can' => [
                 'update' => $actor->can('update', $pr),
                 'submit' => $actor->can('submit', $pr),
                 'delete' => $actor->can('delete', $pr),
+                'return' => $actor->can('sendBack', $pr),
                 'create_po' => $actor->can('create', \App\Models\PurchaseOrder::class)
                     && $pr->status === RequestStatus::Submitted && ! $pr->purchaseOrder,
                 'export' => $actor->can('export', $pr),
@@ -272,6 +318,12 @@ class PurchaseRequisitionController extends Controller
             'warehouse_stock' => $qty($pr->warehouse_id, $l->item_id),
             'field_stock' => $fields->mapWithKeys(fn ($f) => [$f->id => $qty($f->id, $l->item_id)]),
         ]))->values();
+        $data['returner'] = $this->userRef($pr->returner);
+        // PO yang ditolak Finance beserta catatannya (acuan revisi PR bagi Logistic & pembuatan PO baru bagi Purchasing).
+        $data['rejected_purchase_orders'] = $pr->rejectedPurchaseOrders->map(fn ($po) => [
+            ...PurchaseOrderController::rejectionRef($po),
+            'can_view' => $actor->can('view', $po),
+        ])->values();
         $data['logs'] = $this->logs($pr);
 
         return $data;

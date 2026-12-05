@@ -9,8 +9,9 @@ const STATUSES = [
   ['pending_signature', 'Menunggu Tanda Tangan Gudang'],
   ['pending_approval', 'Menunggu Approval Admin'],
   ['approved', 'Disetujui (Masuk Stok)'],
-  ['awaiting_pickup', 'Menunggu Diambil Vendor'],
-  ['picked_up', 'Sudah Diambil Vendor'],
+  ['returned', 'Dibawa Kembali Pengirim'],
+  ['held', 'Dititipkan, Menunggu Diambil Pengirim'],
+  ['picked_up', 'Sudah Diambil Pengirim'],
 ]
 
 const DEBT_STYLE = { unpaid: 'text-red-600', partial: 'text-amber-600', paid: 'text-emerald-700' }
@@ -70,7 +71,7 @@ export default function ExcessList() {
       subtitle={
         debt
           ? 'Kelebihan barang yang disetujui Admin lewat berita acara. Nilainya menjadi tagihan baru untuk PO asalnya (hutang di bulan disetujui), terpisah dari tagihan awal PO.'
-          : 'Kelebihan kiriman vendor di atas jumlah PO. Diterima lewat berita acara (tanda tangan Logistic & Admin), atau tidak diterima dan menunggu diambil vendor.'
+          : 'Kelebihan kiriman vendor di atas jumlah PO. Pengirim di lokasi: langsung dibawa kembali. Pengirim tidak di lokasi: diterima lewat berita acara (tanda tangan Logistic & Admin), atau dititipkan sampai diambil pengirim (berita acara titipan, tanda tangan Gudang & Pengirim).'
       }
       endpoint="/excess-deliveries"
       statuses={debt ? [] : STATUSES}

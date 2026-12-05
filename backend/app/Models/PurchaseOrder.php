@@ -29,6 +29,7 @@ class PurchaseOrder extends Model
             'approved_at' => 'datetime',
             'sent_at' => 'datetime',
             'closed_at' => 'datetime',
+            'rejected_at' => 'datetime',
         ];
     }
 
@@ -57,7 +58,7 @@ class PurchaseOrder extends Model
         return $this->hasMany(Payment::class)->orderBy('id');
     }
 
-    /** Kelebihan barang dari vendor pada penerimaan PO ini (berita acara / menunggu diambil vendor). */
+    /** Kelebihan barang dari vendor pada penerimaan PO ini (dibawa kembali / berita acara / dititipkan). */
     public function excessDeliveries(): HasMany
     {
         return $this->hasMany(ExcessDelivery::class)->orderBy('id');
@@ -86,6 +87,12 @@ class PurchaseOrder extends Model
     public function approver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    /** Finance yang menolak PO (PO batal; Purchasing membuat PO baru atau mengembalikan PR ke Logistic). */
+    public function rejecter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'rejected_by');
     }
 
     /** Nilai barang yang sudah diterima (jumlah diterima x harga satuan PO). */

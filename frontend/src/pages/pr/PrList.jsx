@@ -14,7 +14,7 @@ export default function PrList() {
       title={isOp ? 'Purchasing Requisition (PR)' : 'PR Masuk'}
       subtitle={isOp ? 'Permintaan pembelian dari gudang ke Purchasing, mengacu pada stok minimal & maksimal.' : 'PR dari gudang. Validasi dengan data stok lalu buatkan PO.'}
       endpoint="/purchase-requisitions"
-      statuses={[...(isOp ? [['draft', 'Draft']] : []), ['submitted', 'Menunggu Purchasing'], ['processed', 'Sudah dibuat PO']]}
+      statuses={[...(isOp ? [['draft', 'Draft']] : []), ['submitted', 'Menunggu Purchasing'], ['revision', 'Perlu Revisi'], ['processed', 'Sudah dibuat PO']]}
       actions={isOp && <LinkButton to="/pr/new"><Icon name="plus" className="h-4 w-4" strokeWidth={2.25} />Buat PR (estimasi)</LinkButton>}
       columns={[
         { label: 'Nomor', render: (r) => <Link to={`/pr/${r.id}`} className="link font-semibold whitespace-nowrap">{r.number}</Link> },
@@ -26,7 +26,15 @@ export default function PrList() {
         { label: 'Dibutuhkan', render: (r) => formatDate(r.needed_date) },
         { label: 'Item', render: (r) => r.items_count },
         { label: 'Status', render: (r) => <StatusBadge status={r.status} label={r.status_label} /> },
-        { label: 'PO', render: (r) => (r.purchase_order ? <Link to={`/po/${r.purchase_order.id}`} className="link">{r.purchase_order.number}</Link> : '-') },
+        {
+          label: 'PO',
+          render: (r) => (
+            <>
+              {r.purchase_order ? <Link to={`/po/${r.purchase_order.id}`} className="link">{r.purchase_order.number}</Link> : '-'}
+              {r.rejected_po_count > 0 && <span className="block text-xs text-red-600">{r.rejected_po_count} PO ditolak Finance</span>}
+            </>
+          ),
+        },
         { label: '', className: 'text-right', render: (r) => <Link to={`/pr/${r.id}`} className="link">Buka</Link> },
       ]}
     />

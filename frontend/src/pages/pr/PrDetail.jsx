@@ -8,6 +8,7 @@ import { PERIODS, formatDateTime, formatQty, todayISO } from '../../lib/format'
 import { useApi, useItems } from '../../lib/hooks'
 import { bahanInfo } from '../../lib/items'
 import { useDocument } from '../../lib/useDocument'
+import { promptDialog } from '../../lib/dialog'
 import DateInput from '../../components/DateInput'
 
 const emptyForm = () => ({ warehouse_id: '', period: 'mingguan', needed_date: '', note: '', rows: [newLine()] })
@@ -27,7 +28,7 @@ const toPayload = (f) => ({
 })
 
 const STEPS = ['Logistic membuat PR', 'Purchasing memvalidasi', 'Dibuatkan PO']
-const stepIndex = { draft: 0, submitted: 1, processed: 2 }
+const stepIndex = { draft: 0, revision: 0, submitted: 1, processed: 2 }
 
 /** Status stok terhadap min/max setelah barang PR datang. */
 function MinMaxHint({ stock, qty, min, max }) {
@@ -76,6 +77,24 @@ export default function PrDetail() {
   const editable = isNew || (can.update && editing)
   const busy = d.busy !== ''
   const docLine = (itemId) => doc?.items?.find((i) => i.item_id === Number(itemId))
+  const isRevision = doc?.status === 'revision'
+  const rejected = doc?.rejected_purchase_orders || []
+
+  const sendBack = async () => {
+    const latest = rejected[0]
+    const note = await promptDialog({
+      title: `Kembalikan ${doc.number} ke Logistic?`,
+      message: 'Logistic akan merevisi PR (jumlah / jenis barang) lalu mengirimkannya kembali kepada Anda untuk dibuatkan PO baru.',
+      label: 'Hal yang perlu direvisi Logistic',
+      defaultValue: latest?.note ? `Ditolak Finance (${latest.number}): ${latest.note}` : '',
+      tone: 'warning',
+      icon: 'pencil',
+      confirmText: 'Kembalikan ke Logistic',
+    })
+    if (note === null) return
+    d.action('return', 'return', { body: { note }, ok: 'PR dikembalikan ke Logistic untuk direvisi.' })
+  }
+
   const stockOf = (r) => (editable ? whStock[r.item_id] ?? 0 : docLine(r.item_id)?.warehouse_stock ?? whStock[r.item_id] ?? 0)
 
   return (
@@ -101,6 +120,34 @@ export default function PrDetail() {
             <Info label="Dari UR">{doc.user_request ? <Link className="link" to={`/ur/${doc.user_request.id}`}>{doc.user_request.number}</Link> : 'Estimasi'}</Info>
             <Info label="PO">{doc.purchase_order ? <Link className="link" to={`/po/${doc.purchase_order.id}`}>{doc.purchase_order.number}</Link> : '-'}</Info>
           </dl>
+          {isRevision && doc.revision_note && (
+            <div className="mt-4">
+              <Alert kind="warn">
+                <b>Dikembalikan Purchasing untuk direvisi</b>{doc.returner && ` oleh ${doc.returner.name}`} · {formatDateTime(doc.returned_at)}
+                <span className="block">{doc.revision_note}</span>
+                {can.update && <span className="block text-xs">Klik Edit untuk memperbaiki jumlah / jenis barang, simpan, lalu kirim ulang ke Purchasing.</span>}
+              </Alert>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {!isNew && rejected.length > 0 && (
+        <Card>
+          <h2 className="mb-1 text-base font-semibold text-slate-900">PO dari PR ini yang ditolak Finance ({rejected.length})</h2>
+          <p className="mb-3 text-sm text-slate-500">Catatan Finance menjadi acuan revisi PR dan pembuatan PO baru.</p>
+          <ul className="space-y-2 text-sm">
+            {rejected.map((r) => (
+              <li key={r.id} className="rounded-lg border border-slate-200 px-3.5 py-2.5">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {r.can_view ? <Link to={`/po/${r.id}`} className="link font-semibold">{r.number}</Link> : <span className="font-semibold">{r.number}</span>}
+                  {r.vendor && <span className="text-slate-500">{r.vendor}</span>}
+                  <span className="text-slate-500">ditolak {r.rejecter || 'Finance'} · {formatDateTime(r.rejected_at)}</span>
+                </div>
+                <p className="mt-1 text-slate-700">Alasan: {r.note || '-'}</p>
+              </li>
+            ))}
+          </ul>
         </Card>
       )}
 
@@ -171,17 +218,27 @@ export default function PrDetail() {
           </div>
         )}
 
-        {!editable && !isNew && (can.submit || can.create_po) && (
+        {!editable && !isNew && (can.submit || can.create_po || can.return) && (
           <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
             {can.submit && (
               <>
                 <span className="mr-auto text-sm text-slate-500">Pastikan data sudah benar. Klik Edit di atas jika masih perlu diubah.</span>
-                <Button disabled={busy} onClick={() => d.action('submit', 'submit', { confirm: { title: 'Kirim PR ke Purchasing?', message: 'Setelah dikirim, PR tidak bisa diubah lagi.', icon: 'mail', confirmText: 'Ya, kirim' }, ok: 'PR terkirim ke Purchasing.' })}>
-                  {d.busy === 'submit' ? 'Mengirim...' : 'Kirim ke Purchasing'}
+                <Button disabled={busy} onClick={() => d.action('submit', 'submit', { confirm: { title: isRevision ? 'Kirim ulang PR ke Purchasing?' : 'Kirim PR ke Purchasing?', message: isRevision ? 'Purchasing akan membuat PO baru dari PR yang sudah direvisi.' : 'Setelah dikirim, PR tidak bisa diubah lagi.', icon: 'mail', confirmText: 'Ya, kirim' }, ok: 'PR terkirim ke Purchasing.' })}>
+                  {d.busy === 'submit' ? 'Mengirim...' : isRevision ? 'Kirim Ulang ke Purchasing' : 'Kirim ke Purchasing'}
                 </Button>
               </>
             )}
-            {can.create_po && <Button onClick={() => navigate(`/po/new?pr=${doc.id}`)}>Buat PO dari PR ini</Button>}
+            {can.return && (
+              <>
+                {!can.submit && <span className="mr-auto text-sm text-slate-500">{rejected.length > 0 ? 'PO sebelumnya ditolak Finance. ' : ''}Jumlah / jenis barang perlu diperbaiki? Kembalikan PR ke Logistic.</span>}
+                <Button variant="secondary" disabled={busy} onClick={sendBack}>Kembalikan ke Logistic</Button>
+              </>
+            )}
+            {can.create_po && (
+              <Button onClick={() => navigate(`/po/new?pr=${doc.id}${rejected[0]?.can_view ? `&from=${rejected[0].id}` : ''}`)}>
+                {rejected.length > 0 ? 'Buat PO Baru dari PR ini' : 'Buat PO dari PR ini'}
+              </Button>
+            )}
           </div>
         )}
       </Card>

@@ -6,7 +6,7 @@ enum PoStatus: string
 {
     case Draft = 'draft';
     case PendingApproval = 'pending_approval';
-    case Revision = 'revision';
+    case Rejected = 'rejected';
     case Approved = 'approved';
     case Sent = 'sent';
     case PartiallyReceived = 'partially_received';
@@ -18,7 +18,7 @@ enum PoStatus: string
         return match ($this) {
             self::Draft => 'Draft',
             self::PendingApproval => 'Menunggu Approval',
-            self::Revision => 'Perlu Revisi',
+            self::Rejected => 'Ditolak Finance',
             self::Approved => 'Disetujui',
             self::Sent => 'Dikirim ke Vendor',
             self::PartiallyReceived => 'Diterima Sebagian',
@@ -27,9 +27,10 @@ enum PoStatus: string
         };
     }
 
+    /** Hanya draft yang bisa diubah. PO yang ditolak Finance sudah batal (arsip): Purchasing membuat PO baru. */
     public function editable(): bool
     {
-        return in_array($this, [self::Draft, self::Revision], true);
+        return $this === self::Draft;
     }
 
     /** Status di mana gudang boleh mencatat penerimaan barang dari vendor. */

@@ -3,17 +3,21 @@
 namespace App\Enums;
 
 /**
- * Status kelebihan barang dari vendor:
- *  Diterima lewat berita acara : pending_signature -> pending_approval -> approved (stok bertambah, jadi hutang)
- *  Tidak diterima              : awaiting_pickup -> picked_up (stok tidak berubah)
- * Berita acara yang ditolak Admin (atau dibatalkan Logistic sebelum ditandatangani) menjadi awaiting_pickup.
+ * Status kelebihan barang dari vendor (gudang hanya mencatat penerimaan sebesar yang dipesan):
+ *  Pengirim masih di lokasi                    : returned (langsung dibawa kembali pengirim, tanpa berita acara)
+ *  Pengirim tidak di lokasi, diterima gudang   : pending_signature -> pending_approval -> approved
+ *                                                (berita acara Gudang & Admin; stok bertambah, jadi hutang)
+ *  Pengirim tidak di lokasi, tidak diterima    : held -> picked_up
+ *                                                (berita acara titipan, ditandatangani Gudang & Pengirim saat diambil)
+ * Berita acara penerimaan yang ditolak Admin (atau dibatalkan Logistic sebelum ditandatangani) menjadi held.
  */
 enum ExcessStatus: string
 {
     case PendingSignature = 'pending_signature';
     case PendingApproval = 'pending_approval';
     case Approved = 'approved';
-    case AwaitingPickup = 'awaiting_pickup';
+    case Returned = 'returned';
+    case Held = 'held';
     case PickedUp = 'picked_up';
 
     public function label(): string
@@ -22,8 +26,9 @@ enum ExcessStatus: string
             self::PendingSignature => 'Menunggu Tanda Tangan Gudang',
             self::PendingApproval => 'Menunggu Approval Admin',
             self::Approved => 'Disetujui (Masuk Stok)',
-            self::AwaitingPickup => 'Menunggu Diambil Vendor',
-            self::PickedUp => 'Sudah Diambil Vendor',
+            self::Returned => 'Dibawa Kembali Pengirim',
+            self::Held => 'Dititipkan, Menunggu Diambil Pengirim',
+            self::PickedUp => 'Sudah Diambil Pengirim',
         };
     }
 
@@ -31,5 +36,11 @@ enum ExcessStatus: string
     public function isBeritaAcara(): bool
     {
         return in_array($this, [self::PendingSignature, self::PendingApproval, self::Approved], true);
+    }
+
+    /** Berita acara titipan: tidak diterima gudang, menunggu / sudah diambil pengirim (tanda tangan Gudang & Pengirim). */
+    public function isTitipan(): bool
+    {
+        return in_array($this, [self::Held, self::PickedUp], true);
     }
 }

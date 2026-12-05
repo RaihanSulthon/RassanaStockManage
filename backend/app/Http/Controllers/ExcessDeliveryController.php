@@ -22,9 +22,13 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Kelebihan barang dari vendor (dicatat Logistic saat penerimaan PO):
- *  - Diterima: berita acara ditandatangani Logistic -> Admin menandatangani (approve) -> stok gudang bertambah
- *    otomatis dan nilainya menjadi tagihan baru untuk PO yang sama (terpisah dari tagihan awal PO), dibayar Finance.
- *  - Tidak diterima (atau berita acara ditolak Admin): "Menunggu Diambil Vendor" -> "Sudah Diambil Vendor".
+ *  - Pengirim masih di lokasi: langsung dibawa kembali pengirim ("Dibawa Kembali Pengirim"), tanpa berita acara.
+ *  - Pengirim tidak di lokasi & diterima gudang: berita acara ditandatangani Logistic -> Admin menandatangani (approve)
+ *    -> stok gudang bertambah otomatis dan nilainya menjadi tagihan baru untuk PO yang sama (terpisah dari tagihan
+ *    awal PO), dibayar Finance.
+ *  - Pengirim tidak di lokasi & tidak diterima gudang (atau berita acara ditolak Admin): berita acara titipan
+ *    "Dititipkan, Menunggu Diambil Pengirim" -> saat diambil, ditandatangani Gudang & Pengirim -> "Sudah Diambil Pengirim".
+ *  Admin, Purchasing & Finance diberi tahu setiap kejadian.
  */
 class ExcessDeliveryController extends Controller
 {
@@ -75,7 +79,7 @@ class ExcessDeliveryController extends Controller
         return $this->fresh($excessDelivery, $actor);
     }
 
-    /** Logistic batal mengajukan berita acara: kelebihan tidak diterima, menunggu diambil vendor. */
+    /** Logistic batal mengajukan berita acara: kelebihan tidak diterima, dititipkan sampai diambil pengirim. */
     public function decline(Request $request, ExcessDelivery $excessDelivery): JsonResponse
     {
         $actor = $request->user();
@@ -84,10 +88,11 @@ class ExcessDeliveryController extends Controller
         DB::transaction(function () use ($excessDelivery, $actor, $data) {
             $e = ExcessDelivery::lockForUpdate()->findOrFail($excessDelivery->id);
             Gate::authorize('decline', $e);
-            $e->update(['status' => ExcessStatus::AwaitingPickup, 'note' => $data['note']]);
+            $e->update(['status' => ExcessStatus::Held, 'note' => $data['note']]);
             $e->addLog($actor, 'ba_declined', ['note' => $data['note']]);
             $this->inform($e, $actor, 'excess_declined', "Kelebihan barang {$e->number} tidak diterima gudang",
-                "Gudang {$e->warehouse->name} tidak menerima kelebihan barang ({$data['note']}). Barang menunggu diambil vendor; stok tidak berubah.");
+                "Gudang {$e->warehouse->name} tidak menerima kelebihan barang ({$data['note']}). Barang dititipkan di gudang sampai diambil pengirim (berita acara titipan); stok tidak berubah.",
+                [Role::Admin, Role::Purchasing, Role::Finance]);
         });
 
         return $this->fresh($excessDelivery, $actor);
@@ -160,7 +165,7 @@ class ExcessDeliveryController extends Controller
         return $this->fresh($excessDelivery, $actor);
     }
 
-    /** Admin menolak berita acara: kelebihan barang tidak diterima, menunggu diambil vendor. */
+    /** Admin menolak berita acara: kelebihan barang tidak diterima, dititipkan sampai diambil pengirim. */
     public function reject(Request $request, ExcessDelivery $excessDelivery): JsonResponse
     {
         $actor = $request->user();
@@ -170,7 +175,7 @@ class ExcessDeliveryController extends Controller
             $e = ExcessDelivery::lockForUpdate()->findOrFail($excessDelivery->id);
             Gate::authorize('reject', $e);
             $e->update([
-                'status' => ExcessStatus::AwaitingPickup,
+                'status' => ExcessStatus::Held,
                 'rejected_by' => $actor->id,
                 'rejected_at' => now(),
                 'rejection_note' => $data['note'],
@@ -178,25 +183,34 @@ class ExcessDeliveryController extends Controller
             $e->addLog($actor, 'ba_rejected', ['note' => $data['note']]);
 
             Notifier::role(Role::Logistic, "Berita acara ditolak: {$e->number}",
-                "Admin menolak penerimaan kelebihan barang ({$data['note']}). Barang menunggu diambil vendor.",
+                "Admin menolak penerimaan kelebihan barang ({$data['note']}). Barang dititipkan di gudang sampai diambil pengirim; saat diambil, tanda tangani berita acara titipan bersama pengirim.",
                 "/excess/{$e->id}", $e->warehouse_id);
             $this->inform($e, $actor, 'excess_rejected', "Berita acara {$e->number} ditolak Admin",
-                "Admin menolak penerimaan kelebihan barang ({$data['note']}). Barang menunggu diambil vendor; stok tidak berubah.");
+                "Admin menolak penerimaan kelebihan barang ({$data['note']}). Barang dititipkan di gudang sampai diambil pengirim; stok tidak berubah.");
         });
 
         return $this->fresh($excessDelivery, $actor);
     }
 
-    /** Kelebihan barang yang tidak diterima sudah diambil pengirim/vendor. Stok tidak berubah. */
+    /**
+     * Barang titipan diambil pengirim: berita acara titipan ditandatangani petugas gudang (Logistic) & pengirim.
+     * Stok tidak berubah.
+     */
     public function pickup(Request $request, ExcessDelivery $excessDelivery): JsonResponse
     {
         $actor = $request->user();
         $data = $request->validate([
             'picked_up_date' => ['required', 'date', 'before_or_equal:today'],
             'pickup_note' => ['nullable', 'string', 'max:1000'],
-        ], ['picked_up_date.before_or_equal' => 'Tanggal diambil tidak boleh di masa depan.']);
+            'sender_name' => ['required', 'string', 'max:100'],
+        ], [
+            'picked_up_date.before_or_equal' => 'Tanggal diambil tidak boleh di masa depan.',
+            'sender_name.required' => 'Nama pengirim yang mengambil barang wajib diisi.',
+        ]);
+        $signature = $this->signature($request);
+        $senderSignature = $this->signature($request, 'sender_signature', 'Tanda tangan pengirim');
 
-        DB::transaction(function () use ($excessDelivery, $actor, $data) {
+        DB::transaction(function () use ($excessDelivery, $actor, $data, $signature, $senderSignature) {
             $e = ExcessDelivery::lockForUpdate()->findOrFail($excessDelivery->id);
             Gate::authorize('pickup', $e);
             if ($data['picked_up_date'] < $e->received_date->toDateString()) {
@@ -207,12 +221,16 @@ class ExcessDeliveryController extends Controller
                 'picked_up_by' => $actor->id,
                 'picked_up_date' => $data['picked_up_date'],
                 'pickup_note' => $data['pickup_note'] ?? null,
+                'pickup_signature' => $signature,
+                'sender_name' => trim($data['sender_name']),
+                'sender_signature' => $senderSignature,
             ]);
-            $e->addLog($actor, 'picked_up', ($data['pickup_note'] ?? null) ? ['note' => $data['pickup_note']] : null);
+            $e->addLog($actor, 'picked_up', array_filter(['sender' => $e->sender_name, 'note' => $data['pickup_note'] ?? null]));
 
-            $this->inform($e, $actor, 'excess_picked_up', "Kelebihan barang {$e->number} sudah diambil vendor",
-                'Kelebihan barang sudah diambil vendor pada '.Fmt::date($data['picked_up_date'])
-                .(($data['pickup_note'] ?? null) ? " ({$data['pickup_note']})" : '').'.');
+            $this->inform($e, $actor, 'excess_picked_up', "Kelebihan barang {$e->number} sudah diambil pengirim",
+                "Barang titipan sudah diambil pengirim ({$e->sender_name}) pada ".Fmt::date($data['picked_up_date'])
+                .(($data['pickup_note'] ?? null) ? " ({$data['pickup_note']})" : '').'. Berita acara titipan ditandatangani gudang & pengirim.',
+                [Role::Admin, Role::Purchasing, Role::Finance]);
         });
 
         return $this->fresh($excessDelivery, $actor);
@@ -255,7 +273,7 @@ class ExcessDeliveryController extends Controller
         $actor = $request->user();
         $prices = $actor->role->isPrivileged();
         $po = $e->purchaseOrder;
-        $isBa = $e->status->isBeritaAcara() || $e->logistic_signed_at;
+        $isBa = $e->status->isBeritaAcara();
         $approved = $e->status === ExcessStatus::Approved;
 
         $cols = [['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Penyimpanan'], ['label' => 'Satuan'], ['label' => 'Jumlah Kelebihan', 'type' => 'qty']];
@@ -281,7 +299,12 @@ class ExcessDeliveryController extends Controller
             $totals[1] = 'TOTAL';
         }
 
-        $doc = (new DocumentExport($isBa ? 'Berita Acara Penerimaan Kelebihan Barang' : 'Berita Acara Kelebihan Barang (Tidak Diterima)', "berita-acara-{$e->number}"))
+        $title = match (true) {
+            $isBa => 'Berita Acara Penerimaan Kelebihan Barang',
+            $e->status->isTitipan() => 'Berita Acara Titipan Kelebihan Barang (Tidak Diterima Gudang)',
+            default => 'Catatan Kelebihan Barang (Dibawa Kembali Pengirim)',
+        };
+        $doc = (new DocumentExport($title, "berita-acara-{$e->number}"))
             ->meta('Nomor', $e->number)
             ->meta('Status', $e->status->label())
             ->meta('Nomor PO', $po->number)
@@ -294,7 +317,7 @@ class ExcessDeliveryController extends Controller
             $doc->meta('Ditolak Admin', "{$e->rejecter?->name} (".Fmt::datetime($e->rejected_at)."): {$e->rejection_note}");
         }
         if ($e->picked_up_date) {
-            $doc->meta('Diambil vendor', Fmt::date($e->picked_up_date).($e->pickup_note ? " · {$e->pickup_note}" : ''));
+            $doc->meta('Diambil pengirim', Fmt::date($e->picked_up_date).($e->sender_name ? " · {$e->sender_name}" : '').($e->pickup_note ? " · {$e->pickup_note}" : ''));
         }
         if ($prices && $approved) {
             $doc->meta('Hutang', Fmt::money($e->total).' · '.self::DEBT_LABELS[$e->debtStatus()].' (terpisah dari tagihan '.$po->number.')');
@@ -308,10 +331,15 @@ class ExcessDeliveryController extends Controller
                 .'Kelebihan barang masuk stok gudang setelah berita acara ditandatangani Admin.')
                 ->signature($this->signer('Pihak Gudang (Logistic)', $e->logisticSigner, $e->logistic_signed_at, $e->logistic_signature))
                 ->signature($this->signer('Menyetujui (Admin)', $e->adminSigner, $e->admin_signed_at, $e->admin_signature));
+        } elseif ($e->status->isTitipan()) {
+            $doc->note("Pengirim tidak berada di lokasi saat barang datang. Kelebihan barang dari vendor ".($po->vendor?->name ?? '-')
+                ." atas {$po->number} (surat jalan {$e->delivery_note_number}) tidak diterima gudang {$e->warehouse->name} "
+                .'dan dititipkan sampai diambil oleh pengirim. Tidak masuk stok gudang. '
+                .'Dengan ditandatanganinya berita acara ini, barang di atas telah diserahkan kembali kepada pengirim.')
+                ->signature([...$this->signer('Pihak Gudang (Logistic)', $e->pickedUpBy, null, $e->pickup_signature), 'signed_at' => $e->picked_up_date ? Fmt::date($e->picked_up_date) : null])
+                ->signature(['title' => 'Pengirim', 'name' => $e->sender_name, 'signed_at' => $e->picked_up_date ? Fmt::date($e->picked_up_date) : null, 'image' => $e->sender_signature]);
         } else {
-            $doc->note('Kelebihan barang tidak diterima gudang dan dititipkan sampai diambil oleh pengirim/vendor. Tidak masuk stok gudang.')
-                ->signature(['title' => 'Petugas Gudang'])
-                ->signature(['title' => 'Pengirim / Vendor (saat mengambil)']);
+            $doc->note('Pengirim berada di lokasi saat barang datang; kelebihan barang langsung dibawa kembali oleh pengirim. Tidak masuk stok gudang.');
         }
 
         return $doc->download($format, $actor);
@@ -410,17 +438,17 @@ class ExcessDeliveryController extends Controller
      * Tanda tangan dari layar (digambar) atau unggahan. FE selalu mengirim JPEG berlatar putih (data URL)
      * yang sudah diperkecil: PDF (dompdf) bisa menyematkan JPEG tanpa ekstensi PHP GD, PNG tidak.
      */
-    private function signature(Request $request): string
+    private function signature(Request $request, string $field = 'signature', string $label = 'Tanda tangan'): string
     {
-        $sig = $request->validate(['signature' => ['required', 'string', 'max:800000']], [
-            'signature.required' => 'Tanda tangan wajib diisi: gambar di layar atau unggah gambar tanda tangan.',
-            'signature.max' => 'Gambar tanda tangan terlalu besar.',
-        ])['signature'];
+        $sig = $request->validate([$field => ['required', 'string', 'max:800000']], [
+            "{$field}.required" => "{$label} wajib diisi: gambar di layar atau unggah gambar tanda tangan.",
+            "{$field}.max" => "Gambar {$label} terlalu besar.",
+        ])[$field];
 
         $bin = preg_match('#^data:image/jpeg;base64,([A-Za-z0-9+/=]+)$#', $sig, $m) ? base64_decode($m[1], true) : false;
         $info = $bin ? @getimagesizefromstring($bin) : false;
         if (! $info || $info[2] !== IMAGETYPE_JPEG || $info[0] < 20 || $info[1] < 10 || $info[0] > 2000 || $info[1] > 1200) {
-            throw ValidationException::withMessages(['signature' => ['Tanda tangan tidak valid. Gambar ulang atau unggah gambar PNG/JPG.']]);
+            throw ValidationException::withMessages([$field => ["{$label} tidak valid. Gambar ulang atau unggah gambar PNG/JPG."]]);
         }
 
         return $sig;
@@ -438,7 +466,7 @@ class ExcessDeliveryController extends Controller
     }
 
     /**
-     * Purchasing & Finance berhak tahu setiap langkah pengurusan kelebihan barang (antara Logistic & Admin),
+     * Purchasing & Finance (dan Admin untuk barang titipan) berhak tahu setiap langkah pengurusan kelebihan barang,
      * tetapi tidak ikut mengurusnya: hanya notifikasi info + catatan di riwayat PO asalnya.
      */
     private function inform(ExcessDelivery $e, User $actor, string $poAction, string $title, string $message, array $roles = [Role::Purchasing, Role::Finance]): void
@@ -507,7 +535,14 @@ class ExcessDeliveryController extends Controller
             'logistic_signature' => $sig($e->logisticSigner, $e->logistic_signed_at, $e->logistic_signature),
             'admin_signature' => $sig($e->adminSigner, $e->admin_signed_at, $e->admin_signature),
             'rejection' => $e->rejected_at ? ['user' => $this->userRef($e->rejecter), 'at' => $e->rejected_at, 'note' => $e->rejection_note] : null,
-            'pickup' => $e->picked_up_date ? ['user' => $this->userRef($e->pickedUpBy), 'date' => $e->picked_up_date->toDateString(), 'note' => $e->pickup_note] : null,
+            'pickup' => $e->picked_up_date ? [
+                'user' => $this->userRef($e->pickedUpBy),
+                'date' => $e->picked_up_date->toDateString(),
+                'note' => $e->pickup_note,
+                'signature' => $e->pickup_signature,
+                'sender_name' => $e->sender_name,
+                'sender_signature' => $e->sender_signature,
+            ] : null,
             ...($prices ? [
                 // Bentuk sama seperti PO supaya komponen pembayaran FE bisa dipakai ulang.
                 'summary' => [

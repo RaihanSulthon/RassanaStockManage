@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Button, Field, Modal, inputClass } from '../../components/ui'
+import { Alert, Button, Field, Modal, Segmented, inputClass } from '../../components/ui'
 import api from '../../lib/api'
 import { errorMessage, formatQty, todayISO } from '../../lib/format'
 import { useApi } from '../../lib/hooks'
@@ -12,16 +12,24 @@ const num = (v) => Number(v || 0)
 const cellInput = 'w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm shadow-xs'
 const th = 'bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-500 first:rounded-l-lg last:rounded-r-lg'
 
+// Hanya dipakai bila pengirim tidak berada di lokasi.
 const EXCESS_ACTIONS = {
-  accept: 'Terima lewat berita acara',
-  return: 'Tidak diterima (menunggu diambil vendor)',
+  accept: 'Diterima gudang (berita acara ke Admin)',
+  hold: 'Tidak diterima (dititipkan sampai diambil pengirim)',
 }
+
+const SENDER_OPTIONS = [
+  ['yes', 'Ya, masih di lokasi'],
+  ['no', 'Tidak, sudah pergi'],
+]
 
 /**
  * Logistic: terima barang & surat jalan dari vendor (bisa bertahap).
  * - "Diterima" maksimal sebesar sisa PO; bila kurang, PO tetap terbuka untuk sisanya.
- * - Kelebihan dari vendor dicatat terpisah: diterima lewat berita acara (tanda tangan Logistic & Admin,
- *   stok bertambah setelah Admin approve) atau tidak diterima (menunggu diambil vendor, stok tetap).
+ * - Kelebihan dari vendor dicatat terpisah, sesuai keberadaan pengirim:
+ *   masih di lokasi -> langsung dibawa kembali pengirim (tanpa berita acara);
+ *   tidak di lokasi -> diterima gudang (berita acara Gudang & Admin, stok bertambah setelah Admin approve)
+ *   atau tidak diterima (berita acara titipan, ditandatangani Gudang & Pengirim saat diambil; stok tetap).
  */
 export default function ReceiveModal({ po, onClose, onDone }) {
   const remainingOf = (i) => Math.max(0, num(i.remaining))
@@ -29,6 +37,7 @@ export default function ReceiveModal({ po, onClose, onDone }) {
     delivery_note_number: '',
     received_date: todayISO(),
     note: '',
+    sender_present: '', // 'yes' | 'no', wajib dipilih bila ada kelebihan
     // Default: sisa yang belum diterima
     lines: Object.fromEntries(po.items.map((i) => [i.id, { qty: String(remainingOf(i)), excess: '', action: '', note: '' }])),
   })
@@ -45,6 +54,9 @@ export default function ReceiveModal({ po, onClose, onDone }) {
     setLine(i.id, { qty: String(remainingOf(i)), excess: String(Math.round((num(l.excess) + extra) * 1000) / 1000) })
   }
 
+  const anyExcess = po.items.some((i) => num(form.lines[i.id].excess) > 0)
+  const senderPresent = form.sender_present === 'yes'
+
   const submit = async () => {
     const lines = po.items.map((i) => {
       const l = form.lines[i.id]
@@ -52,14 +64,15 @@ export default function ReceiveModal({ po, onClose, onDone }) {
         purchase_order_item_id: i.id,
         quantity_received: l.qty === '' ? 0 : l.qty,
         excess_quantity: num(l.excess) > 0 ? l.excess : null,
-        excess_action: num(l.excess) > 0 ? l.action || null : null,
+        excess_action: num(l.excess) > 0 && !senderPresent ? l.action || null : null,
         note: l.note || null,
       }
     })
     const short = po.items.filter((i) => num(form.lines[i.id].qty) + EPS < remainingOf(i))
     const excess = po.items.filter((i) => num(form.lines[i.id].excess) > 0)
-    const accept = excess.filter((i) => form.lines[i.id].action === 'accept')
-    const ret = excess.filter((i) => form.lines[i.id].action === 'return')
+    const ret = senderPresent ? excess : []
+    const accept = senderPresent ? [] : excess.filter((i) => form.lines[i.id].action === 'accept')
+    const hold = senderPresent ? [] : excess.filter((i) => form.lines[i.id].action === 'hold')
     const names = (list) => list.map((i) => i.name).join(', ')
 
     const ok = await confirmDialog({
@@ -69,8 +82,9 @@ export default function ReceiveModal({ po, onClose, onDone }) {
         : 'Stok gudang akan bertambah sesuai jumlah yang diterima.',
       details: [
         short.length > 0 && ['Kurang dari PO', `${names(short)} (PO tetap terbuka untuk sisanya)`],
+        ret.length > 0 && ['Kelebihan dibawa kembali', `${names(ret)} → pengirim di lokasi, langsung dibawa kembali (tanpa berita acara), stok tidak berubah`],
         accept.length > 0 && ['Kelebihan diterima', `${names(accept)} → dibuat berita acara, stok bertambah setelah Admin menyetujui`],
-        ret.length > 0 && ['Kelebihan tidak diterima', `${names(ret)} → menunggu diambil vendor, stok tidak berubah`],
+        hold.length > 0 && ['Kelebihan dititipkan', `${names(hold)} → berita acara titipan, ditandatangani gudang & pengirim saat diambil; stok tidak berubah`],
       ].filter(Boolean),
       tone: short.length || excess.length ? 'warning' : 'primary',
       icon: 'inbox',
@@ -81,8 +95,14 @@ export default function ReceiveModal({ po, onClose, onDone }) {
     setErrors({})
     setError('')
     try {
-      const res = await api.post(`/purchase-orders/${po.id}/receipts`, { ...form, items: lines })
-      onDone(res.data.data, { accept: accept.length > 0, ret: ret.length > 0 })
+      const res = await api.post(`/purchase-orders/${po.id}/receipts`, {
+        delivery_note_number: form.delivery_note_number,
+        received_date: form.received_date,
+        note: form.note,
+        sender_present: anyExcess && form.sender_present ? senderPresent : null,
+        items: lines,
+      })
+      onDone(res.data.data, { accept: accept.length > 0, hold: hold.length > 0, ret: ret.length > 0 })
     } catch (err) {
       if (err.response?.status === 422) setErrors(err.response.data.errors || {})
       setError(errorMessage(err))
@@ -110,7 +130,7 @@ export default function ReceiveModal({ po, onClose, onDone }) {
 
       <div className="mb-3 space-y-1 text-sm text-slate-500">
         <p>Cek barang sesuai surat jalan & PO. Isi jumlah aktual yang diterima, <b>maksimal sebesar sisa PO</b> (0 jika belum datang). Bila kurang, PO tetap terbuka untuk sisanya.</p>
-        <p>Bila vendor mengirim lebih, isi lebihnya di kolom <b>Kelebihan</b> lalu pilih: diterima lewat berita acara (perlu tanda tangan Logistic & Admin) atau tidak diterima (menunggu diambil vendor).</p>
+        <p>Bila vendor mengirim lebih, isi lebihnya di kolom <b>Kelebihan</b>. Bila pengirim masih di lokasi, kelebihannya langsung dibawa kembali. Bila pengirim sudah pergi, pilih per barang: diterima gudang (berita acara, tanda tangan Logistic & Admin) atau tidak diterima (berita acara titipan, tanda tangan Gudang & Pengirim saat diambil).</p>
       </div>
       <div className="-mx-1 overflow-x-auto px-1">
         <table className="w-full text-left text-sm">
@@ -156,7 +176,8 @@ export default function ReceiveModal({ po, onClose, onDone }) {
                   </td>
                   <td className="px-3 py-2.5">
                     <input type="number" min="0" step="any" placeholder="0" value={l.excess} onChange={(e) => setLine(i.id, { excess: e.target.value })} className={cellInput} />
-                    {hasExcess && (
+                    {hasExcess && senderPresent && <p className="mt-1.5 text-xs text-slate-500">Dibawa kembali pengirim</p>}
+                    {hasExcess && form.sender_present === 'no' && (
                       <select value={l.action} onChange={(e) => setLine(i.id, { action: e.target.value })} className={`${cellInput} mt-1.5 ${err(idx, 'excess_action') ? 'border-red-400' : ''}`}>
                         <option value="">— Pilih tindakan —</option>
                         {Object.entries(EXCESS_ACTIONS).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
@@ -168,7 +189,7 @@ export default function ReceiveModal({ po, onClose, onDone }) {
                   </td>
                   <td className="px-3 py-2.5 text-right font-semibold text-slate-900">
                     {formatQty(before + Math.min(qty, rem))}
-                    {hasExcess && l.action === 'accept' && <span className="block text-xs font-normal text-slate-500">+{formatQty(l.excess)} setelah BA disetujui</span>}
+                    {hasExcess && form.sender_present === 'no' && l.action === 'accept' && <span className="block text-xs font-normal text-slate-500">+{formatQty(l.excess)} setelah BA disetujui</span>}
                   </td>
                   <td className="px-3 py-2.5">
                     <input value={l.note} onChange={(e) => setLine(i.id, { note: e.target.value })} className={cellInput} maxLength={255} />
@@ -180,6 +201,21 @@ export default function ReceiveModal({ po, onClose, onDone }) {
         </table>
       </div>
       {errors.items && <p className="mt-2 text-sm text-red-600">{errors.items[0]}</p>}
+
+      {anyExcess && (
+        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+          <span className="mb-2 block text-sm font-medium text-slate-800">Ada kelebihan barang. Apakah pengirim masih berada di lokasi?</span>
+          <Segmented options={SENDER_OPTIONS} value={form.sender_present} onChange={(v) => setForm({ ...form, sender_present: v })} />
+          <p className="mt-2 text-xs text-slate-600">
+            {form.sender_present === 'yes'
+              ? 'Kelebihan barang langsung dibawa kembali oleh pengirim. Tidak perlu berita acara; Admin, Purchasing & Finance diberi tahu.'
+              : form.sender_present === 'no'
+                ? 'Pilih tindakan per barang di kolom Kelebihan: diterima gudang (berita acara ke Admin) atau dititipkan sampai diambil pengirim (berita acara titipan).'
+                : 'Pilih salah satu untuk menentukan penanganan kelebihan barang.'}
+          </p>
+          {errors.sender_present && <p className="mt-1 text-xs text-red-600">{errors.sender_present[0]}</p>}
+        </div>
+      )}
 
       <div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4">
         <Button variant="secondary" onClick={onClose}>Batal</Button>

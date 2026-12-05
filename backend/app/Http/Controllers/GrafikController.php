@@ -598,7 +598,9 @@ class GrafikController extends Controller
             ->groupBy('status')->selectRaw('status, count(*) as n')->pluck('n', 'status');
         $stages = [
             ['key' => 'pr_submitted', 'label' => 'PR menunggu Purchasing', 'count' => $prWaiting],
-            ...collect([PoStatus::Draft, PoStatus::Revision, PoStatus::PendingApproval, PoStatus::Approved, PoStatus::Sent, PoStatus::PartiallyReceived])
+            ['key' => 'pr_revision', 'label' => 'PR direvisi Logistic', 'count' => DB::table('purchase_requisitions')->where('status', RequestStatus::Revision->value)
+                ->when($whId, fn ($q) => $q->where('warehouse_id', $whId))->count()],
+            ...collect([PoStatus::Draft, PoStatus::PendingApproval, PoStatus::Approved, PoStatus::Sent, PoStatus::PartiallyReceived])
                 ->map(fn ($s) => ['key' => $s->value, 'label' => 'PO '.strtolower($s->label()), 'count' => (int) ($po[$s->value] ?? 0)])->all(),
         ];
 
@@ -611,7 +613,7 @@ class GrafikController extends Controller
             'stages' => $stages,
             'durations' => [
                 ['label' => 'PR dikirim → PO dibuat', ...$avg($base()->join('purchase_requisitions as pr', 'pr.id', '=', 'po.purchase_requisition_id')
-                    ->whereNotNull('pr.submitted_at')->whereBetween('po.created_at', [$p['from'], $to])
+                    ->where('po.status', '!=', PoStatus::Rejected->value)->whereNotNull('pr.submitted_at')->whereBetween('po.created_at', [$p['from'], $to])
                     ->selectRaw('avg(extract(epoch from (po.created_at - pr.submitted_at)) / 86400) as days, count(*) as n'))],
                 ['label' => 'PO diajukan → disetujui Finance', ...$avg($base()->whereNotNull('po.submitted_at')->whereBetween('po.approved_at', [$p['from'], $to])
                     ->selectRaw('avg(extract(epoch from (po.approved_at - po.submitted_at)) / 86400) as days, count(*) as n'))],

@@ -9,7 +9,8 @@ namespace App\Enums;
  *  - Logistic (gudang)           : evaluasi UR, PR, terima barang vendor (maks. sisa PO), berita acara kelebihan barang,
  *                                  kirim ke lapangan, tindak lanjut selisih kiriman, lihat stok gudang yang ditugaskan.
  *  - Purchasing                  : validasi PR, PO (barang & jumlah terkunci sesuai PR; harga dari master, tidak bisa diubah), vendor.
- *  - Finance                     : ubah barang & jumlah PO, approval PO, pembayaran ke vendor (termasuk hutang kelebihan barang).
+ *  - Finance                     : approval PO (tidak bisa mengubah PO; bila tidak sesuai, tolak dengan catatan agar
+ *                                  Purchasing merevisi), pembayaran ke vendor (termasuk hutang kelebihan barang).
  *  - Admin                       : kelola user & lokasi, kelola barang/bahan + harga, ubah stok manual, approve berita acara
  *                                  kelebihan barang, tutup PO (darurat), lihat semua data.
  *  User & Operation1 tidak bisa melihat stok gudang sama sekali.

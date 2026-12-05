@@ -22,7 +22,7 @@ const GUIDE = {
   logistic: [
     'Lihat daftar barang & bahan gudang di menu Gudang. Penambahan dan perubahan barang dilakukan Admin.',
     'Saat barang vendor datang: cek dengan surat jalan & PO, lalu catat penerimaannya di menu PO (maksimal sebesar sisa PO; bila kurang, PO tetap terbuka).',
-    'Kelebihan dari vendor: terima lewat berita acara (tanda tangan Anda lalu Admin; stok bertambah setelah disetujui), atau tandai menunggu diambil vendor.',
+    'Kelebihan dari vendor: bila pengirim masih di lokasi, langsung dibawa kembali. Bila tidak, terima lewat berita acara (tanda tangan Anda lalu Admin; stok bertambah setelah disetujui), atau titipkan sampai diambil pengirim (berita acara titipan, tanda tangan Anda & pengirim).',
     'Evaluasi UR dari lapangan: kirim dari stok gudang, atau buat PR ke Purchasing.',
     'Kirim barang ke lapangan di menu Pengiriman ke Lapangan. Stok gudang langsung berkurang.',
     'Tindak lanjuti selisih kiriman (hilang / belum terkirim / tertinggal di perjalanan).',

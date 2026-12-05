@@ -9,11 +9,11 @@ use App\Models\User;
 
 /**
  * Kelebihan barang dari vendor:
- *  - Logistic (gudangnya) menandatangani & mengajukan berita acara, atau memilih tidak menerima,
- *    lalu menandai barang yang ditolak sudah diambil vendor.
- *  - Admin menandatangani (approve) atau menolak berita acara; Admin juga boleh menandai sudah diambil.
+ *  - Logistic (gudangnya) menandatangani & mengajukan berita acara penerimaan, atau memilih tidak menerima
+ *    (dititipkan), lalu saat pengirim mengambil barang titipan, Logistic & pengirim menandatangani berita acara titipan.
+ *  - Admin menandatangani (approve) atau menolak berita acara penerimaan.
  *  - Finance mencatat & membayar hutangnya (terpisah dari tagihan PO).
- *  - Purchasing memantau (koordinasi dengan vendor).
+ *  - Admin, Purchasing & Finance diberi tahu setiap kejadian (termasuk barang dibawa kembali / dititipkan).
  */
 class ExcessDeliveryPolicy
 {
@@ -33,7 +33,7 @@ class ExcessDeliveryPolicy
         return $this->isWarehouseLogistic($actor, $e) && $e->status === ExcessStatus::PendingSignature;
     }
 
-    /** Logistic batal mengajukan berita acara: kelebihan tidak diterima, menunggu diambil vendor. */
+    /** Logistic batal mengajukan berita acara: kelebihan tidak diterima, dititipkan sampai diambil pengirim. */
     public function decline(User $actor, ExcessDelivery $e): bool
     {
         return $this->sign($actor, $e);
@@ -49,10 +49,10 @@ class ExcessDeliveryPolicy
         return $this->approve($actor, $e);
     }
 
+    /** Penyerahan barang titipan ke pengirim: ditandatangani petugas gudang (Logistic) & pengirim. */
     public function pickup(User $actor, ExcessDelivery $e): bool
     {
-        return ($actor->hasRole(Role::Admin) || $this->isWarehouseLogistic($actor, $e))
-            && $e->status === ExcessStatus::AwaitingPickup;
+        return $this->isWarehouseLogistic($actor, $e) && $e->status === ExcessStatus::Held;
     }
 
     /**

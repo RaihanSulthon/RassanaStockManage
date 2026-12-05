@@ -76,9 +76,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/user-requests/{user_request}/submit', [UserRequestController::class, 'submit']);
     Route::get('/user-requests/{user_request}/export/{format}', [UserRequestController::class, 'export']);
 
-    // ---------- PR ----------
+    // ---------- PR (Purchasing bisa mengembalikan PR ke Logistic untuk direvisi) ----------
     Route::apiResource('purchase-requisitions', PurchaseRequisitionController::class);
     Route::post('/purchase-requisitions/{purchase_requisition}/submit', [PurchaseRequisitionController::class, 'submit']);
+    Route::post('/purchase-requisitions/{purchase_requisition}/return', [PurchaseRequisitionController::class, 'sendBack']);
     Route::get('/purchase-requisitions/{purchase_requisition}/export/{format}', [PurchaseRequisitionController::class, 'export']);
 
     // ---------- PO + penerimaan + pembayaran ----------

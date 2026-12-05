@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\PoStatus;
 use App\Enums\RequestStatus;
 use App\Models\Concerns\IsDocument;
 use Illuminate\Database\Eloquent\Model;
@@ -27,6 +28,7 @@ class PurchaseRequisition extends Model
             'needed_date' => 'date',
             'submitted_at' => 'datetime',
             'processed_at' => 'datetime',
+            'returned_at' => 'datetime',
         ];
     }
 
@@ -50,8 +52,27 @@ class PurchaseRequisition extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** Purchasing yang mengembalikan PR ke Logistic untuk direvisi. */
+    public function returner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'returned_by');
+    }
+
+    /** PO aktif dari PR ini (PO yang ditolak Finance tidak dihitung; satu PR hanya boleh punya satu PO aktif). */
     public function purchaseOrder(): HasOne
     {
-        return $this->hasOne(PurchaseOrder::class);
+        return $this->hasOne(PurchaseOrder::class)->where('status', '!=', PoStatus::Rejected->value);
+    }
+
+    /** Semua PO dari PR ini, termasuk yang ditolak Finance. */
+    public function purchaseOrders(): HasMany
+    {
+        return $this->hasMany(PurchaseOrder::class)->orderBy('id');
+    }
+
+    /** PO yang ditolak Finance (terbaru dulu): catatannya jadi acuan revisi PR / pembuatan PO baru. */
+    public function rejectedPurchaseOrders(): HasMany
+    {
+        return $this->hasMany(PurchaseOrder::class)->where('status', PoStatus::Rejected->value)->orderByDesc('id');
     }
 }

@@ -398,9 +398,11 @@ const LOG_TEXT = {
   edited: 'mengubah isi',
   submitted: 'mengirim dokumen',
   resubmitted: 'mengirim ulang setelah revisi',
+  returned_to_logistic: 'mengembalikan PR ke Logistic untuk direvisi',
+  po_rejected: 'mencatat PO dari PR ini ditolak Finance',
   processed: 'memproses ke dokumen berikutnya',
   approved: 'menyetujui PO',
-  rejected: 'meminta revisi PO',
+  rejected: 'menolak PO (PO dibatalkan)',
   sent_to_vendor: 'mengirim PO ke vendor',
   received: 'mencatat penerimaan barang',
   closed: 'menutup PO',
@@ -415,15 +417,15 @@ const LOG_TEXT = {
   payment_deleted: 'menghapus data pembayaran',
   po_deleted: 'menghapus PO',
   ba_signed: 'menandatangani berita acara & mengirim ke Admin',
-  ba_declined: 'membatalkan berita acara (kelebihan tidak diterima)',
+  ba_declined: 'membatalkan berita acara (kelebihan tidak diterima, dititipkan)',
   ba_approved: 'menandatangani & menyetujui berita acara (stok gudang bertambah)',
   ba_rejected: 'menolak berita acara',
-  picked_up: 'mencatat kelebihan barang sudah diambil vendor',
+  picked_up: 'menyerahkan barang titipan ke pengirim (berita acara titipan ditandatangani)',
   excess_approved: 'menyetujui berita acara kelebihan barang',
   excess_signed: 'mengajukan berita acara kelebihan barang ke Admin',
   excess_declined: 'tidak menerima kelebihan barang',
   excess_rejected: 'menolak berita acara kelebihan barang',
-  excess_picked_up: 'mencatat kelebihan barang sudah diambil vendor',
+  excess_picked_up: 'mencatat barang titipan sudah diambil pengirim',
 }
 
 function logDetail(l) {
@@ -431,6 +433,7 @@ function logDetail(l) {
   const lines = []
   if (d.changes) lines.push(...d.changes)
   if (d.diffs?.length) lines.push(...d.diffs.map((x) => `Selisih: ${x}`))
+  if (d.sender) lines.push(`Pengirim: ${d.sender}`)
   if (d.note) lines.push(`Catatan: ${d.note}`)
   if (d.receipt) lines.push(`${d.receipt} · Surat jalan ${d.delivery_note}`)
   if (d.invoice) lines.push(`Tagihan ${d.invoice}${d.method ? ` · ${d.method}` : ''}`)

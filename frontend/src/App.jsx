@@ -92,7 +92,7 @@ function App() {
           <Route element={<ProtectedRoute roles={[LOGISTIC, ADMIN, PURCHASING, FINANCE]} />}>
             <Route path="/receipts" element={<ReceiptList />} />
             <Route path="/receipts/:id" element={<ReceiptDetail />} />
-            {/* Kelebihan barang vendor: berita acara (Logistic -> Admin) / menunggu diambil vendor; hutangnya dibayar Finance. */}
+            {/* Kelebihan barang vendor: dibawa kembali pengirim / berita acara (Logistic -> Admin) / dititipkan (berita acara titipan Gudang & Pengirim); hutangnya dibayar Finance. */}
             <Route path="/excess" element={<ExcessList />} />
             <Route path="/excess/:id" element={<ExcessDetail />} />
           </Route>

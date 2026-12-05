@@ -22,7 +22,7 @@ class ExcessDelivery extends Model
 
     protected $guarded = [];
 
-    protected $hidden = ['logistic_signature', 'admin_signature'];
+    protected $hidden = ['logistic_signature', 'admin_signature', 'pickup_signature', 'sender_signature'];
 
     protected function casts(): array
     {

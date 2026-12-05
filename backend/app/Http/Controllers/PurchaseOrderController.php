@@ -31,14 +31,15 @@ use Illuminate\Validation\ValidationException;
 /**
  * PO: Purchasing membuat dari PR (barang & jumlah terkunci) + memilih vendor & tanggal.
  * Harga satuan selalu harga master barang (diisi Admin); tidak ada role yang bisa mengubahnya di PO.
- * -> Finance boleh mengubah barang & jumlah, lalu approve/tolak (revisi)
+ * -> Finance approve, atau tolak dengan catatan: PO batal ("Ditolak Finance", tetap tersimpan sebagai arsip) dan PR kembali
+ *    ke Purchasing, yang membuat PO baru atau mengembalikan PR ke Logistic untuk direvisi. Finance tidak mengubah isi PO
  * -> Purchasing kirim ke vendor -> Logistic mencatat penerimaan di gudang (bisa bertahap).
  */
 class PurchaseOrderController extends Controller
 {
     use PresentsDocuments;
 
-    private const LOCKED_LINES = 'Jenis barang dan jumlah harus sesuai PR. Perubahan barang/jumlah hanya dapat dilakukan oleh Finance.';
+    private const LOCKED_LINES = 'Jenis barang dan jumlah harus sesuai PR dan tidak dapat diubah.';
 
     public function index(Request $request): JsonResponse
     {
@@ -53,7 +54,7 @@ class PurchaseOrderController extends Controller
 
         match (true) {
             $actor->hasRole(Role::Logistic) => $query->whereIn('warehouse_id', $actor->assignedLocationIds())
-                ->whereNotIn('status', [PoStatus::Draft->value, PoStatus::PendingApproval->value, PoStatus::Revision->value]),
+                ->whereNotIn('status', [PoStatus::Draft->value, PoStatus::PendingApproval->value, PoStatus::Rejected->value]),
             $actor->hasRole(Role::Purchasing) => $query,
             default => $query->where('status', '!=', PoStatus::Draft->value),
         };
@@ -126,20 +127,8 @@ class PurchaseOrderController extends Controller
             Gate::authorize('update', $po);
             $data = $this->validated($request);
             $oldLines = $po->items()->get();
-            $byFinance = $actor->can('updateLines', $po);
-
-            if ($byFinance) {
-                // Finance hanya mengubah barang & jumlah: data PO lain tetap.
-                $data = [
-                    ...$data,
-                    'vendor_id' => $po->vendor_id,
-                    'order_date' => $po->order_date->toDateString(),
-                    'expected_date' => $po->expected_date?->toDateString(),
-                    'note' => $po->note,
-                ];
-            } else {
-                LineItems::assertSameItems($oldLines, $data['items'], self::LOCKED_LINES);
-            }
+            // Barang & jumlah selalu persis sama dengan PR asalnya.
+            LineItems::assertSameItems($po->purchaseRequisition->items()->get(), $data['items'], self::LOCKED_LINES);
             $this->assertWarehouse($data, $po->warehouse_id, $po->vendor_id);
             $data['items'] = $this->priced($data['items']);
 
@@ -159,10 +148,6 @@ class PurchaseOrderController extends Controller
             $po->items()->createMany($this->lines($data['items']));
             if ($changes) {
                 $po->addLog($actor, 'edited', ['changes' => $changes]);
-                if ($byFinance) {
-                    Notifier::users([$po->creator], "Finance mengubah barang PO {$po->number}",
-                        implode('; ', $changes), "/po/{$po->id}");
-                }
             }
         });
 
@@ -177,13 +162,16 @@ class PurchaseOrderController extends Controller
         DB::transaction(function () use ($purchaseOrder, $actor) {
             $po = PurchaseOrder::lockForUpdate()->findOrFail($purchaseOrder->id);
             Gate::authorize('submit', $po);
-            $resubmit = $po->status === PoStatus::Revision;
+            // PO pengganti: PR yang sama pernah punya PO yang ditolak Finance.
+            $rejected = $po->purchaseRequisition->rejectedPurchaseOrders()->pluck('number');
 
             $po->update(['status' => PoStatus::PendingApproval, 'submitted_at' => now()]);
-            $po->addLog($actor, $resubmit ? 'resubmitted' : 'submitted', ['to' => 'finance']);
+            $po->addLog($actor, 'submitted', ['to' => 'finance']);
 
-            Notifier::role(Role::Finance, ($resubmit ? 'Revisi PO: ' : 'PO perlu approval: ').$po->number,
-                "{$actor->name} mengirim {$po->number} ke {$po->vendor->name} senilai ".Fmt::money($po->total).'.', "/po/{$po->id}");
+            Notifier::role(Role::Finance, ($rejected->isNotEmpty() ? 'PO pengganti perlu approval: ' : 'PO perlu approval: ').$po->number,
+                "{$actor->name} mengirim {$po->number} ke {$po->vendor->name} senilai ".Fmt::money($po->total).'.'
+                .($rejected->isNotEmpty() ? ' PO ini menggantikan '.$rejected->implode(', ').' yang sebelumnya ditolak; periksa apakah catatan penolakan sudah diperbaiki.' : ''),
+                "/po/{$po->id}");
         });
 
         return response()->json(['data' => $this->present($this->load($purchaseOrder->refresh()), $actor)]);
@@ -197,7 +185,7 @@ class PurchaseOrderController extends Controller
             $po = PurchaseOrder::lockForUpdate()->findOrFail($purchaseOrder->id);
             Gate::authorize('approve', $po);
 
-            $po->update(['status' => PoStatus::Approved, 'approved_by' => $actor->id, 'approved_at' => now(), 'revision_note' => null]);
+            $po->update(['status' => PoStatus::Approved, 'approved_by' => $actor->id, 'approved_at' => now()]);
             $po->addLog($actor, 'approved');
 
             // Notifikasi ke Purchasing (PO valid) dan Logistic gudang (PO sudah dibuat dari PR-nya).
@@ -211,19 +199,38 @@ class PurchaseOrderController extends Controller
         return response()->json(['data' => $this->present($this->load($purchaseOrder->refresh()), $actor)]);
     }
 
+    /**
+     * Finance menolak PO (wajib dengan catatan): PO batal & menjadi arsip ("Ditolak Finance", tetap bisa dibuka & dicetak).
+     * PR-nya kembali menunggu Purchasing, yang membuat PO baru (catatan & PO yang ditolak jadi acuan)
+     * atau mengembalikan PR ke Logistic untuk direvisi (jumlah / jenis barang).
+     */
     public function reject(Request $request, PurchaseOrder $purchaseOrder): JsonResponse
     {
         $actor = $request->user();
-        $data = $request->validate(['note' => ['required', 'string', 'max:1000']], ['note.required' => 'Tuliskan alasan / hal yang perlu direvisi.']);
+        $data = $request->validate(['note' => ['required', 'string', 'max:1000']], ['note.required' => 'Tuliskan alasan PO ditolak.']);
 
         DB::transaction(function () use ($purchaseOrder, $actor, $data) {
             $po = PurchaseOrder::lockForUpdate()->findOrFail($purchaseOrder->id);
             Gate::authorize('approve', $po);
 
-            $po->update(['status' => PoStatus::Revision, 'revision_note' => $data['note']]);
+            $po->update(['status' => PoStatus::Rejected, 'rejection_note' => $data['note'], 'rejected_by' => $actor->id, 'rejected_at' => now()]);
             $po->addLog($actor, 'rejected', ['note' => $data['note']]);
 
-            Notifier::users([$po->creator], "PO perlu revisi: {$po->number}", $data['note'], "/po/{$po->id}");
+            $pr = $po->purchaseRequisition;
+            $pr->update(['status' => RequestStatus::Submitted, 'processed_at' => null]);
+            $pr->addLog($actor, 'po_rejected', ['po' => $po->number, 'note' => $data['note']]);
+
+            Notifier::role(Role::Purchasing, "PO ditolak Finance: {$po->number}",
+                "Alasan: {$data['note']}. PO ini dibatalkan. Buat PO baru dari {$pr->number}, atau kembalikan PR ke Logistic bila jumlah / jenis barang perlu direvisi.",
+                "/po/{$po->id}");
+            // Admin diberi tahu: bila masalahnya di harga barang, hanya Admin yang bisa mengubah harga master.
+            Notifier::role(Role::Admin, "PO ditolak Finance: {$po->number}",
+                "{$actor->name} menolak {$po->number} (dari {$pr->number}, gudang {$po->warehouse->name}). Alasan: {$data['note']}. "
+                .'Bila masalahnya di harga barang, perbarui harga di menu Gudang → Barang.',
+                "/po/{$po->id}");
+            Notifier::role(Role::Logistic, "PO dari {$pr->number} ditolak Finance",
+                "Alasan: {$data['note']}. Purchasing akan membuat PO baru atau mengembalikan PR ke Anda untuk direvisi.",
+                "/pr/{$pr->id}", $po->warehouse_id);
         });
 
         return response()->json(['data' => $this->present($this->load($purchaseOrder->refresh()), $actor)]);
@@ -253,9 +260,12 @@ class PurchaseOrderController extends Controller
      * Logistic mencatat barang + surat jalan dari vendor (bisa bertahap), termasuk stok gudang sebelum/sesudah.
      *  - Jumlah diterima maksimal sebesar sisa PO. Kurang: dicatat apa adanya, PO tetap terbuka sebanyak sisanya;
      *    begitu semua barang diterima, PO selesai otomatis ("Diterima Lengkap").
-     *  - Kelebihan dari vendor tidak masuk stok di sini. Per barang Logistic memilih:
-     *      accept -> berita acara (tanda tangan Logistic lalu Admin), stok bertambah setelah Admin approve;
-     *      return -> "Menunggu Diambil Vendor" sampai diambil pengirim.
+     *  - Kelebihan dari vendor tidak masuk stok di sini (lihat ExcessStatus):
+     *      pengirim masih di lokasi -> kelebihan langsung dibawa kembali pengirim (tanpa berita acara);
+     *      pengirim tidak di lokasi -> per barang Logistic memilih:
+     *          accept -> berita acara penerimaan (tanda tangan Logistic lalu Admin), stok bertambah setelah Admin approve;
+     *          hold   -> berita acara titipan, menunggu diambil pengirim (tanda tangan Gudang & Pengirim saat diambil).
+     *    Admin, Purchasing & Finance diberi tahu.
      */
     public function receive(Request $request, PurchaseOrder $purchaseOrder): JsonResponse
     {
@@ -264,11 +274,12 @@ class PurchaseOrderController extends Controller
             'delivery_note_number' => ['required', 'string', 'max:100'],
             'received_date' => ['required', 'date', 'before_or_equal:today'],
             'note' => ['nullable', 'string', 'max:1000'],
+            'sender_present' => ['nullable', 'boolean'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.purchase_order_item_id' => ['required', 'integer', 'distinct'],
             'items.*.quantity_received' => ['required', 'numeric', 'min:0', 'max:99999999'],
             'items.*.excess_quantity' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
-            'items.*.excess_action' => ['nullable', Rule::in(['accept', 'return'])],
+            'items.*.excess_action' => ['nullable', Rule::in(['accept', 'hold'])],
             'items.*.note' => ['nullable', 'string', 'max:255'],
         ], [
             'delivery_note_number.required' => 'Nomor surat jalan wajib diisi.',
@@ -280,8 +291,13 @@ class PurchaseOrderController extends Controller
         if (! collect($data['items'])->contains(fn ($l) => $qty($l, 'quantity_received') > 0 || $qty($l, 'excess_quantity') > 0)) {
             throw ValidationException::withMessages(['items' => ['Isi jumlah diterima minimal untuk 1 barang.']]);
         }
+        $hasExcess = collect($data['items'])->contains(fn ($l) => $qty($l, 'excess_quantity') > 0);
+        if ($hasExcess && ! isset($data['sender_present'])) {
+            throw ValidationException::withMessages(['sender_present' => ['Ada kelebihan barang: pilih apakah pengirim masih berada di lokasi.']]);
+        }
+        $senderPresent = $hasExcess && (bool) $data['sender_present'];
 
-        DB::transaction(function () use ($purchaseOrder, $actor, $data, $qty) {
+        DB::transaction(function () use ($purchaseOrder, $actor, $data, $qty, $senderPresent) {
             $po = PurchaseOrder::lockForUpdate()->findOrFail($purchaseOrder->id);
             Gate::authorize('receive', $po);
             $poItems = $po->items()->with('item')->get()->keyBy('id');
@@ -309,10 +325,12 @@ class PurchaseOrderController extends Controller
                             'Kelebihan hanya bisa dicatat bila jumlah diterima sudah sama dengan sisa PO ('.Fmt::qty($remaining)." {$unit}).",
                         ]]);
                     }
-                    if (empty($line['excess_action'])) {
-                        throw ValidationException::withMessages(["items.{$i}.excess_action" => ['Pilih: terima lewat berita acara, atau tidak diterima (menunggu diambil vendor).']]);
+                    // Pengirim masih di lokasi: kelebihan langsung dibawa kembali, tidak perlu berita acara.
+                    $action = $senderPresent ? 'return' : ($line['excess_action'] ?? null);
+                    if (! $action) {
+                        throw ValidationException::withMessages(["items.{$i}.excess_action" => ['Pilih: diterima gudang (berita acara ke Admin), atau tidak diterima (dititipkan sampai diambil pengirim).']]);
                     }
-                    $excess[$line['excess_action']][] = [$poItem, $extra, $line['note'] ?? null];
+                    $excess[$action][] = [$poItem, $extra, $line['note'] ?? null];
                 }
                 if ($in > 0) {
                     $received[] = [$poItem, $in, $line['note'] ?? null];
@@ -349,14 +367,15 @@ class PurchaseOrderController extends Controller
                 }
             }
 
-            // Kelebihan: satu dokumen per pilihan (berita acara / menunggu diambil vendor).
+            // Kelebihan: satu dokumen per pilihan (dibawa kembali / berita acara penerimaan / berita acara titipan).
             $excessDocs = [];
+            $statuses = ['return' => ExcessStatus::Returned, 'accept' => ExcessStatus::PendingSignature, 'hold' => ExcessStatus::Held];
             foreach ($excess as $action => $rows) {
                 $e = ExcessDelivery::create([
                     'purchase_order_id' => $po->id,
                     'goods_receipt_id' => $receipt->id,
                     'warehouse_id' => $po->warehouse_id,
-                    'status' => $action === 'accept' ? ExcessStatus::PendingSignature : ExcessStatus::AwaitingPickup,
+                    'status' => $statuses[$action],
                     'delivery_note_number' => $receipt->delivery_note_number,
                     'received_date' => $data['received_date'],
                     'created_by' => $actor->id,
@@ -370,8 +389,7 @@ class PurchaseOrderController extends Controller
                         'subtotal' => round($extra * $poItem->unit_price, 2),
                         'note' => $note,
                     ]);
-                    $diffs[] = $poItem->item->label.': lebih '.Fmt::qty($extra).' '.$poItem->item->unit
-                        .($action === 'accept' ? ' (berita acara '.$e->number.')' : ' (tidak diterima, menunggu diambil vendor)');
+                    $diffs[] = $poItem->item->label.': lebih '.Fmt::qty($extra).' '.$poItem->item->unit.' ('.self::excessNote($e).')';
                 }
                 $e->addLog($actor, 'created', ['receipt' => $receipt->number, 'delivery_note' => $receipt->delivery_note_number, 'po' => $po->number]);
                 $excessDocs[] = $e;
@@ -386,15 +404,19 @@ class PurchaseOrderController extends Controller
             $receipt->addLog($actor, 'created', $detail);
 
             // Purchasing & Finance berhak tahu detail kurang/lebih (info saja; diurus Logistic & Admin).
+            // Admin juga diberi tahu bila ada kelebihan barang.
             $short = $lines->filter(fn ($i) => $i->quantity - $i->quantity_received > 0.0005)
                 ->map(fn ($i) => $i->item->label.' kurang '.Fmt::qty(round($i->quantity - $i->quantity_received, 3)).' '.$i->item->unit);
             $extra = collect($excessDocs)->flatMap(fn ($e) => $e->items()->with('item')->get()->map(fn ($l) => $l->item->label.' lebih '.Fmt::qty($l->quantity).' '.$l->item->unit
-                .($e->status === ExcessStatus::AwaitingPickup ? ' (tidak diterima, menunggu diambil vendor)' : " (berita acara {$e->number}, menunggu tanda tangan gudang & Admin)")));
+                .' ('.self::excessNote($e).')'));
             $msg = "Gudang {$po->warehouse->name} menerima barang ({$receipt->delivery_note_number}). "
                 .($complete ? 'PO sudah diterima lengkap.' : 'PO tetap terbuka untuk sisa barang: '.$short->implode('; ').'.')
-                .($extra->isNotEmpty() ? ' Kelebihan dari vendor: '.$extra->implode('; ').'. Diurus gudang & Admin (info saja).' : '');
+                .($extra->isNotEmpty() ? ' Kelebihan dari vendor: '.$extra->implode('; ').'.' : '');
             Notifier::role(Role::Purchasing, "Barang diterima: {$po->number}", $msg, "/po/{$po->id}");
             Notifier::role(Role::Finance, "Barang diterima: {$po->number}", $msg, "/po/{$po->id}");
+            if ($excessDocs) {
+                Notifier::role(Role::Admin, "Kelebihan barang dari vendor: {$po->number}", $msg, "/po/{$po->id}");
+            }
 
             // Lapangan yang meminta (lewat UR) diberi tahu, tanpa info stok gudang / harga.
             if ($received && ($ur = $po->purchaseRequisition?->userRequest)) {
@@ -451,7 +473,7 @@ class PurchaseOrderController extends Controller
         $this->exportFormat($format);
         $po = $this->load($purchaseOrder);
 
-        return (new DocumentExport('Purchase Order (PO)', $po->number))
+        $doc = (new DocumentExport($po->status === PoStatus::Rejected ? 'Purchase Order (PO) - DITOLAK FINANCE' : 'Purchase Order (PO)', $po->number))
             ->meta('Nomor PO', $po->number)
             ->meta('Status', $po->status->label())
             ->meta('Vendor', $po->vendor->name)
@@ -463,7 +485,13 @@ class PurchaseOrderController extends Controller
             ->meta('Berdasarkan PR', $po->purchaseRequisition->number)
             ->meta('Dibuat oleh', $po->creator->name)
             ->meta('Disetujui oleh', $po->approver ? $po->approver->name.' ('.Fmt::datetime($po->approved_at).')' : '-')
-            ->meta('Catatan', $po->note)
+            ->meta('Catatan', $po->note);
+        if ($po->status === PoStatus::Rejected) {
+            $doc->meta('Ditolak Finance', ($po->rejecter?->name ?? '-').' ('.Fmt::datetime($po->rejected_at).')')
+                ->meta('Alasan ditolak', $po->rejection_note);
+        }
+
+        return $doc
             ->table(null, [
                 ['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Penyimpanan'], ['label' => 'Satuan'],
                 ['label' => 'Jumlah', 'type' => 'qty'], ['label' => 'Harga Satuan', 'type' => 'money'],
@@ -605,6 +633,29 @@ class PurchaseOrderController extends Controller
 
     // ---------------------------------------------------------------------
 
+    /** Ringkasan PO yang ditolak Finance (dipakai di halaman PO & PR sebagai acuan revisi). */
+    public static function rejectionRef(PurchaseOrder $po): array
+    {
+        return [
+            'id' => $po->id,
+            'number' => $po->number,
+            'vendor' => $po->vendor?->name,
+            'note' => $po->rejection_note,
+            'rejected_at' => $po->rejected_at,
+            'rejecter' => $po->rejecter?->name,
+        ];
+    }
+
+    /** Keterangan singkat penanganan kelebihan barang untuk riwayat & notifikasi. */
+    private static function excessNote(ExcessDelivery $e): string
+    {
+        return match ($e->status) {
+            ExcessStatus::Returned => 'pengirim di lokasi, langsung dibawa kembali',
+            ExcessStatus::Held => "pengirim tidak di lokasi, tidak diterima gudang: dititipkan, berita acara titipan {$e->number}",
+            default => "pengirim tidak di lokasi, diterima gudang: berita acara {$e->number}, menunggu tanda tangan gudang & Admin",
+        };
+    }
+
     private function validated(Request $request): array
     {
         $data = $request->validate([
@@ -671,8 +722,9 @@ class PurchaseOrderController extends Controller
 
     private function load(PurchaseOrder $po): PurchaseOrder
     {
-        return $po->load(['items.item', 'vendor', 'warehouse', 'creator:id,name', 'approver:id,name',
-            'purchaseRequisition.userRequest:id,number', 'receipts.items.item', 'receipts.receiver:id,name',
+        return $po->load(['items.item', 'vendor', 'warehouse', 'creator:id,name', 'approver:id,name', 'rejecter:id,name',
+            'purchaseRequisition.userRequest:id,number', 'purchaseRequisition.purchaseOrder:id,purchase_requisition_id,number,status',
+            'purchaseRequisition.rejectedPurchaseOrders.vendor:id,name', 'purchaseRequisition.rejectedPurchaseOrders.rejecter:id,name', 'receipts.items.item', 'receipts.receiver:id,name',
             'payments', 'allPayments.preparer:id,name', 'allPayments.payer:id,name', 'allPayments.excessDelivery:id,number',
             'excessDeliveries.items.item', 'logs.user']);
     }
@@ -691,11 +743,12 @@ class PurchaseOrderController extends Controller
             'order_date' => $po->order_date->toDateString(),
             'expected_date' => $po->expected_date?->toDateString(),
             'note' => $po->note,
-            'revision_note' => $po->revision_note,
+            'rejection_note' => $po->rejection_note,
+            'rejected_at' => $po->rejected_at,
             'closed_note' => $po->closed_note,
             'creator' => $this->userRef($po->creator),
             'items_count' => $po->items_count ?? $po->items->count(),
-            'purchase_requisition' => $po->purchaseRequisition?->only(['id', 'number']),
+            'purchase_requisition' => $po->purchaseRequisition?->only(['id', 'number', 'status']),
             'submitted_at' => $po->submitted_at,
             'approved_at' => $po->approved_at,
             'sent_at' => $po->sent_at,
@@ -704,13 +757,18 @@ class PurchaseOrderController extends Controller
             ...($prices ? ['total' => $po->total] : []),
             'can' => [
                 'update' => $actor->can('update', $po),
-                'update_lines' => $actor->can('updateLines', $po),
                 'submit' => $actor->can('submit', $po),
                 'delete' => $actor->can('delete', $po),
                 'approve' => $actor->can('approve', $po),
                 'send' => $actor->can('send', $po),
                 'receive' => $actor->can('receive', $po),
                 'close' => $actor->can('close', $po),
+                // PO ditolak: Purchasing membuat PO baru dari PR yang sama, atau mengembalikan PR ke Logistic.
+                'create_replacement' => $full && $po->status === PoStatus::Rejected && $po->purchaseRequisition
+                    && $actor->can('create', PurchaseOrder::class)
+                    && $po->purchaseRequisition->status === RequestStatus::Submitted && ! $po->purchaseRequisition->purchaseOrder,
+                'return_pr' => $full && $po->status === PoStatus::Rejected && $po->purchaseRequisition
+                    && $actor->can('sendBack', $po->purchaseRequisition),
                 'pay' => $full && $actor->can('pay', $po),
                 'export' => $full && $actor->can('export', $po),
                 'export_receipts' => $full && $actor->can('exportReceipts', $po),
@@ -725,6 +783,13 @@ class PurchaseOrderController extends Controller
         $data['vendor'] = $po->vendor->only(['id', 'name', 'contact_person', 'phone', 'email', 'address']);
         $data['user_request'] = $po->purchaseRequisition?->userRequest?->only(['id', 'number']);
         $data['approver'] = $this->userRef($po->approver);
+        $data['rejecter'] = $this->userRef($po->rejecter);
+        // PO aktif pengganti (bila PO ini ditolak) & riwayat PO lain dari PR yang sama yang ditolak Finance.
+        $active = $po->purchaseRequisition?->purchaseOrder;
+        $data['replacement'] = $po->status === PoStatus::Rejected && $active ? $active->only(['id', 'number']) : null;
+        $data['previous_rejections'] = ($po->purchaseRequisition?->rejectedPurchaseOrders ?? collect())
+            ->reject(fn ($r) => $r->id === $po->id)
+            ->map(fn ($r) => self::rejectionRef($r))->values();
         $data['items'] = $po->items->map(fn ($l) => $this->line($l, [
             'quantity' => $l->quantity,
             'quantity_received' => $l->quantity_received,

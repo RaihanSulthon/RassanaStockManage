@@ -10,7 +10,7 @@ import { formatDate, formatMoney } from '../../lib/format'
 const ALL = [
   ['draft', 'Draft'],
   ['pending_approval', 'Menunggu Approval'],
-  ['revision', 'Perlu Revisi'],
+  ['rejected', 'Ditolak Finance'],
   ['approved', 'Disetujui'],
   ['sent', 'Dikirim ke Vendor'],
   ['partially_received', 'Diterima Sebagian'],
