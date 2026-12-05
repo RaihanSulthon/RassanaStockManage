@@ -46,6 +46,7 @@ const MENU = {
     ['/excess', 'Kelebihan Barang'],
     ['/transfers', 'Pengiriman Lapangan'],
     ['/payments', 'Pembayaran'],
+    ['/budget', 'Budget Kitchen'],
   ],
   finance: [
     ['/', 'Dashboard'],
@@ -56,6 +57,7 @@ const MENU = {
     ['/excess', 'Kelebihan Barang'],
     ['/transfers', 'Pengiriman Lapangan'],
     ['/payments', 'Pembayaran'],
+    ['/budget', 'Budget Kitchen'],
   ],
   admin: [
     ['/', 'Dashboard'],
@@ -69,6 +71,7 @@ const MENU = {
     ['/excess', 'Kelebihan Barang'],
     ['/transfers', 'Pengiriman Lapangan'],
     ['/payments', 'Pembayaran'],
+    ['/budget', 'Budget Kitchen'],
     ['-', 'Pengaturan'],
     ['/users', 'Kelola User'],
   ],
@@ -88,6 +91,7 @@ const MENU_ICON = {
   '/pr': 'document',
   '/po': 'cart',
   '/payments': 'wallet',
+  '/budget': 'tag',
   '/users': 'users',
 }
 

@@ -25,6 +25,8 @@ class UserRequest extends Model
      */
     public const PROGRESS = [
         'draft' => 'Draft',
+        'pending_budget' => 'Menunggu persetujuan Admin (di luar budget)',
+        'rejected' => 'Ditolak Admin',
         'submitted' => 'Menunggu Logistic',
         'processing' => 'Diproses (PR dibuat)',
         'ordered' => 'Dipesan ke vendor',
@@ -44,6 +46,12 @@ class UserRequest extends Model
             'needed_date' => 'date',
             'submitted_at' => 'datetime',
             'processed_at' => 'datetime',
+            'budget_month' => 'date',
+            'estimated_total' => 'float',
+            'is_unbudget' => 'boolean',
+            'requested_additional' => 'float',
+            'additional_budget' => 'float',
+            'budget_reviewed_at' => 'datetime',
         ];
     }
 
@@ -72,6 +80,12 @@ class UserRequest extends Model
         return $this->hasOne(PurchaseRequisition::class);
     }
 
+    /** Admin yang menyetujui / menolak Unbudget Request. */
+    public function budgetReviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'budget_reviewed_by');
+    }
+
     public function transfers(): HasMany
     {
         return $this->hasMany(Transfer::class)->orderBy('id');
@@ -82,6 +96,12 @@ class UserRequest extends Model
     {
         if ($this->status === RequestStatus::Draft) {
             return 'draft';
+        }
+        if ($this->status === RequestStatus::PendingBudget) {
+            return 'pending_budget';
+        }
+        if ($this->status === RequestStatus::Rejected) {
+            return 'rejected';
         }
 
         // Begitu Logistic mengirim barang, progres mengikuti pengiriman ke lapangan.
@@ -126,6 +146,8 @@ class UserRequest extends Model
 
         match ($key) {
             'draft' => $query->where('status', RequestStatus::Draft->value),
+            'pending_budget' => $query->where('status', RequestStatus::PendingBudget->value),
+            'rejected' => $query->where('status', RequestStatus::Rejected->value),
             'submitted' => $query->where('status', RequestStatus::Submitted->value)->doesntHave('transfers'),
             'shipping' => $query->whereHas('transfers', $sent),
             'discrepancy' => $query->whereHas('transfers', $discrepancy)->whereDoesntHave('transfers', $sent),

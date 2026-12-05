@@ -9,6 +9,7 @@ use App\Http\Controllers\Concerns\PresentsDocuments;
 use App\Models\Location;
 use App\Models\User;
 use App\Models\UserRequest;
+use App\Support\BudgetService;
 use App\Support\DocumentExport;
 use App\Support\Fmt;
 use App\Support\LineItems;
@@ -19,7 +20,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
-/** UR (User Request): Kitchen/User (lapangan) -> Logistic (gudang induk). Operation1 bisa memantau progresnya. */
+/**
+ * UR (User Request): Kitchen/User (lapangan) -> Logistic (gudang induk). Operation1 bisa memantau progresnya.
+ * Saat dikirim, nilai UR diestimasi dari harga master barang dan dibandingkan dengan sisa budget bulanan lapangan:
+ *  - masih muat : langsung ke Logistic;
+ *  - melebihi   : dikirim sebagai Unbudget Request ke Admin. Disetujui -> tambahan anggaran sebesar kekurangannya
+ *                 (hanya untuk bulan itu) lalu diteruskan ke Logistic; ditolak -> UR selesai sebagai riwayat.
+ * Kitchen & Operation tidak pernah melihat harga, estimasi, maupun nominal budget (hanya status dalam / di luar budget).
+ */
 class UserRequestController extends Controller
 {
     use PresentsDocuments;
@@ -38,7 +46,7 @@ class UserRequestController extends Controller
         match (true) {
             $actor->hasRole(Role::User) => $query->whereIn('field_id', $actor->assignedLocationIds()),
             $actor->hasRole(Role::Logistic) => $query->whereIn('warehouse_id', $actor->assignedLocationIds())
-                ->where('status', '!=', RequestStatus::Draft->value),
+                ->whereIn('status', [RequestStatus::Submitted->value, RequestStatus::Processed->value]),
             $actor->hasRole(Role::Operation1) => $query->whereIn('field_id', $actor->assignedLocationIds())
                 ->where('status', '!=', RequestStatus::Draft->value),
             default => $query->where('status', '!=', RequestStatus::Draft->value),
@@ -111,22 +119,144 @@ class UserRequestController extends Controller
         return response()->json(['data' => $this->present($this->load($userRequest->refresh()), $actor)]);
     }
 
+    /**
+     * Cek budget sebelum mengirim UR. Kitchen hanya mendapat status dalam / di luar budget (tanpa angka);
+     * Admin/Purchasing/Finance mendapat rinciannya.
+     */
+    public function budgetCheck(Request $request, UserRequest $userRequest): JsonResponse
+    {
+        Gate::authorize('view', $userRequest);
+        $actor = $request->user();
+        $month = BudgetService::month($userRequest->budget_month);
+        $estimate = BudgetService::estimate($userRequest->items()->get())['total'];
+        $summary = BudgetService::summary($userRequest->field_id, $month);
+        $within = BudgetService::fits($estimate, $summary);
+
+        return response()->json(['data' => [
+            'within' => $within,
+            ...($actor->can('viewBudget', UserRequest::class) ? [
+                'estimate' => $estimate,
+                'shortfall' => BudgetService::shortfall($estimate, $summary),
+                'summary' => $summary,
+            ] : []),
+        ]]);
+    }
+
+    /**
+     * Kirim UR. Bila melebihi sisa budget bulan ini, Kitchen harus mengonfirmasi (confirm_unbudget) lalu UR dikirim ke Admin
+     * sebagai Unbudget Request; bila masih muat, langsung ke Logistic. Harga master saat ini disimpan di baris UR.
+     */
     public function submit(Request $request, UserRequest $userRequest): JsonResponse
     {
         $actor = $request->user();
+        $request->validate(['confirm_unbudget' => ['nullable', 'boolean']]);
+        $confirm = $request->boolean('confirm_unbudget');
 
-        DB::transaction(function () use ($userRequest, $actor) {
+        DB::transaction(function () use ($userRequest, $actor, $confirm) {
             $ur = UserRequest::lockForUpdate()->findOrFail($userRequest->id);
             Gate::authorize('submit', $ur);
-            if (! $ur->items()->exists()) {
+            $lines = $ur->items()->get();
+            if ($lines->isEmpty()) {
                 throw ValidationException::withMessages(['items' => ['UR belum memiliki barang.']]);
             }
-            $ur->update(['status' => RequestStatus::Submitted, 'submitted_at' => now()]);
-            $ur->addLog($actor, 'submitted', ['to' => 'logistic']);
+
+            $month = BudgetService::month();
+            $estimate = BudgetService::estimate($lines);
+            $summary = BudgetService::summary($ur->field_id, $month);
+            $within = BudgetService::fits($estimate['total'], $summary);
+            if (! $within && ! $confirm) {
+                throw ValidationException::withMessages(['budget' => [
+                    'Permintaan ini melebihi sisa budget bulan ini. Kirim sebagai Unbudget Request ke Admin untuk persetujuan tambahan anggaran.',
+                ]]);
+            }
+
+            foreach ($lines as $l) {
+                $l->update(['unit_price' => $estimate['prices'][$l->item_id]]);
+            }
+            $ur->update([
+                'status' => $within ? RequestStatus::Submitted : RequestStatus::PendingBudget,
+                'submitted_at' => now(),
+                'budget_month' => $month->toDateString(),
+                'estimated_total' => $estimate['total'],
+                'is_unbudget' => ! $within,
+                'requested_additional' => $within ? null : BudgetService::shortfall($estimate['total'], $summary),
+            ]);
+
+            if ($within) {
+                $ur->addLog($actor, 'submitted', ['to' => 'logistic']);
+                Notifier::role(Role::Logistic, "UR baru: {$ur->number}",
+                    "{$actor->name} mengirim permintaan barang dari {$ur->field->name}.",
+                    "/ur/{$ur->id}", $ur->warehouse_id);
+
+                return;
+            }
+
+            // Riwayat UR terlihat Kitchen: jangan cantumkan nominal.
+            $ur->addLog($actor, 'submitted_unbudget', ['to' => 'admin']);
+            Notifier::role(Role::Admin, "Unbudget Request: {$ur->number}",
+                "{$actor->name} ({$ur->field->name}) mengajukan UR di luar budget ".$month->translatedFormat('F Y').'. '
+                .'Estimasi '.Fmt::money($estimate['total']).', sisa budget '.Fmt::money(max(0, $summary['remaining']))
+                .', perlu tambahan '.Fmt::money($ur->requested_additional).'. Periksa lalu setujui atau tolak.',
+                "/ur/{$ur->id}");
+        });
+
+        return response()->json(['data' => $this->present($this->load($userRequest->refresh()), $actor)]);
+    }
+
+    /**
+     * Admin menyetujui Unbudget Request: tambahan anggaran = kekurangan saat ini (estimasi - sisa budget bulan UR),
+     * hanya berlaku di bulan itu. UR lalu diteruskan ke Logistic.
+     */
+    public function approveBudget(Request $request, UserRequest $userRequest): JsonResponse
+    {
+        $actor = $request->user();
+        $note = $request->validate(['note' => ['nullable', 'string', 'max:1000']])['note'] ?? null;
+
+        DB::transaction(function () use ($userRequest, $actor, $note) {
+            $ur = UserRequest::lockForUpdate()->findOrFail($userRequest->id);
+            Gate::authorize('approveBudget', $ur);
+            $summary = BudgetService::summary($ur->field_id, BudgetService::month($ur->budget_month));
+            $additional = BudgetService::shortfall((float) $ur->estimated_total, $summary);
+
+            $ur->update([
+                'status' => RequestStatus::Submitted,
+                'additional_budget' => $additional,
+                'budget_reviewed_by' => $actor->id,
+                'budget_reviewed_at' => now(),
+                'budget_note' => $note,
+            ]);
+            $ur->addLog($actor, 'budget_approved', $note ? ['note' => $note] : null);
 
             Notifier::role(Role::Logistic, "UR baru: {$ur->number}",
-                "{$actor->name} mengirim permintaan barang dari {$ur->field->name}.",
+                "Permintaan barang dari {$ur->field->name} (di luar budget) sudah disetujui Admin. Silakan diproses.",
                 "/ur/{$ur->id}", $ur->warehouse_id);
+            Notifier::field($ur->field_id, "UR disetujui Admin: {$ur->number}",
+                'Permintaan di luar budget disetujui Admin dan diteruskan ke Logistic untuk diproses.'.($note ? " Catatan: {$note}" : ''),
+                "/ur/{$ur->id}");
+        });
+
+        return response()->json(['data' => $this->present($this->load($userRequest->refresh()), $actor)]);
+    }
+
+    /** Admin menolak Unbudget Request (wajib dengan catatan). UR tetap tersimpan sebagai riwayat. */
+    public function rejectBudget(Request $request, UserRequest $userRequest): JsonResponse
+    {
+        $actor = $request->user();
+        $data = $request->validate(['note' => ['required', 'string', 'max:1000']], ['note.required' => 'Tuliskan alasan UR ditolak.']);
+
+        DB::transaction(function () use ($userRequest, $actor, $data) {
+            $ur = UserRequest::lockForUpdate()->findOrFail($userRequest->id);
+            Gate::authorize('approveBudget', $ur);
+            $ur->update([
+                'status' => RequestStatus::Rejected,
+                'budget_reviewed_by' => $actor->id,
+                'budget_reviewed_at' => now(),
+                'budget_note' => $data['note'],
+            ]);
+            $ur->addLog($actor, 'budget_rejected', ['note' => $data['note']]);
+
+            Notifier::field($ur->field_id, "UR ditolak Admin: {$ur->number}",
+                "Permintaan di luar budget tidak disetujui. Alasan: {$data['note']}", "/ur/{$ur->id}");
         });
 
         return response()->json(['data' => $this->present($this->load($userRequest->refresh()), $actor)]);
@@ -146,8 +276,9 @@ class UserRequestController extends Controller
         Gate::authorize('export', $userRequest);
         $this->exportFormat($format);
         $ur = $this->load($userRequest);
+        $budget = $request->user()->can('viewBudget', UserRequest::class) && $ur->estimated_total !== null;
 
-        return (new DocumentExport('User Request (UR)', $ur->number))
+        $doc = (new DocumentExport('User Request (UR)', $ur->number))
             ->meta('Nomor UR', $ur->number)
             ->meta('Status', $ur->progressLabel())
             ->meta('Lapangan', $ur->field->name)
@@ -156,12 +287,35 @@ class UserRequestController extends Controller
             ->meta('Tanggal kirim', Fmt::datetime($ur->submitted_at))
             ->meta('Dibutuhkan tanggal', Fmt::date($ur->needed_date))
             ->meta('Catatan', $ur->note)
-            ->table(null, [
-                ['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Jenis'], ['label' => 'Penyimpanan'],
-                ['label' => 'Satuan'], ['label' => 'Jumlah', 'type' => 'qty'], ['label' => 'Catatan'],
-            ], $ur->items->values()->map(fn ($l, $i) => [
-                $i + 1, $l->item->label, $l->item->category->label(), $l->item->storageText(), $l->item->unit, $l->quantity, $l->note,
-            ])->all())
+            ->meta('Budget', $ur->budget_month ? ($ur->is_unbudget ? 'Di luar budget (Unbudget Request)' : 'Dalam budget') : null);
+        if ($ur->budget_reviewed_at) {
+            $doc->meta($ur->status === RequestStatus::Rejected ? 'Ditolak Admin' : 'Disetujui Admin',
+                ($ur->budgetReviewer?->name ?? '-').' ('.Fmt::datetime($ur->budget_reviewed_at).')'.($ur->budget_note ? ": {$ur->budget_note}" : ''));
+        }
+        if ($budget) {
+            $doc->meta('Bulan budget', $ur->budget_month->translatedFormat('F Y'))
+                ->meta('Estimasi nilai', Fmt::money($ur->estimated_total));
+            if ($ur->is_unbudget) {
+                $doc->meta('Additional budget', $ur->additional_budget !== null ? Fmt::money($ur->additional_budget) : 'Diminta '.Fmt::money($ur->requested_additional));
+            }
+        }
+
+        $cols = [['label' => 'No', 'type' => 'int'], ['label' => 'Nama Barang'], ['label' => 'Jenis'], ['label' => 'Penyimpanan'],
+            ['label' => 'Satuan'], ['label' => 'Jumlah', 'type' => 'qty']];
+        if ($budget) {
+            array_push($cols, ['label' => 'Harga Satuan', 'type' => 'money'], ['label' => 'Estimasi', 'type' => 'money']);
+        }
+        $cols[] = ['label' => 'Catatan'];
+
+        return $doc->table(null, $cols, $ur->items->values()->map(function ($l, $i) use ($budget) {
+            $row = [$i + 1, $l->item->label, $l->item->category->label(), $l->item->storageText(), $l->item->unit, $l->quantity];
+            if ($budget) {
+                array_push($row, $l->unit_price, round($l->quantity * (float) $l->unit_price, 2));
+            }
+            $row[] = $l->note;
+
+            return $row;
+        })->all())
             ->download($format, $request->user());
     }
 
@@ -197,13 +351,15 @@ class UserRequestController extends Controller
 
     private function load(UserRequest $ur): UserRequest
     {
-        return $ur->load(['items.item', 'field', 'warehouse', 'creator:id,name',
+        return $ur->load(['items.item', 'field', 'warehouse', 'creator:id,name', 'budgetReviewer:id,name',
             'purchaseRequisition:id,user_request_id,number,status', 'purchaseRequisition.purchaseOrder:id,purchase_requisition_id,status',
             'transfers:id,user_request_id,number,status', 'logs.user']);
     }
 
     private function present(UserRequest $ur, User $actor, bool $full = true): array
     {
+        $budget = $actor->can('viewBudget', UserRequest::class);
+
         return [
             'id' => $ur->id,
             'number' => $ur->number,
@@ -221,8 +377,29 @@ class UserRequestController extends Controller
             'created_at' => $ur->created_at,
             'items_count' => $ur->items_count ?? $ur->items->count(),
             'purchase_requisition' => $ur->purchaseRequisition?->only(['id', 'number']),
+            // Status budget boleh dilihat semua (tanpa angka); nominal hanya Admin/Purchasing/Finance.
+            'is_unbudget' => $ur->is_unbudget,
+            'budget_month' => $ur->budget_month?->format('Y-m'),
+            'budget_review' => $ur->budget_reviewed_at ? [
+                'user' => $this->userRef($ur->budgetReviewer), 'at' => $ur->budget_reviewed_at, 'note' => $ur->budget_note,
+                'approved' => $ur->status !== RequestStatus::Rejected,
+            ] : null,
+            ...($budget ? [
+                'estimated_total' => $ur->estimated_total,
+                'requested_additional' => $ur->requested_additional,
+                'additional_budget' => $ur->additional_budget,
+            ] : []),
             ...($full ? [
-                'items' => $ur->items->map(fn ($l) => $this->line($l, ['quantity' => $l->quantity]))->values(),
+                'items' => $ur->items->map(fn ($l) => $this->line($l, [
+                    'quantity' => $l->quantity,
+                    ...($budget ? ['unit_price' => $l->unit_price] : []),
+                ]))->values(),
+                // Admin memeriksa Unbudget Request: posisi budget bulan UR saat ini.
+                ...($budget && $ur->status === RequestStatus::PendingBudget ? (function () use ($ur) {
+                    $summary = BudgetService::summary($ur->field_id, BudgetService::month($ur->budget_month));
+
+                    return ['budget' => [...$summary, 'shortfall' => BudgetService::shortfall((float) $ur->estimated_total, $summary)]];
+                })() : []),
                 'transfers' => $ur->transfers->map(fn ($t) => ['id' => $t->id, 'number' => $t->number, 'status' => $t->status->value, 'status_label' => $t->status->label()])->values(),
                 'logs' => $this->logs($ur),
             ] : []),
@@ -230,6 +407,7 @@ class UserRequestController extends Controller
                 'update' => $actor->can('update', $ur),
                 'submit' => $actor->can('submit', $ur),
                 'delete' => $actor->can('delete', $ur),
+                'approve_budget' => $actor->can('approveBudget', $ur),
                 'create_pr' => $actor->can('process', $ur) && $ur->status === RequestStatus::Submitted && ! $ur->purchaseRequisition,
                 'transfer' => $actor->can('process', $ur),
                 'export' => $actor->can('export', $ur),

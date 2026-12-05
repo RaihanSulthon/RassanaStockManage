@@ -13,7 +13,7 @@ class UserRequestItem extends Model
 
     protected function casts(): array
     {
-        return ['quantity' => 'float'];
+        return ['quantity' => 'float', 'unit_price' => 'float'];
     }
 
     public function item(): BelongsTo

@@ -27,6 +27,10 @@ Aplikasi manajemen stok perusahaan catering: stok bahan & barang di gudang dan l
 ## Alur (sesuai activity diagram)
 
 1. **Kitchen / Operation** mencatat pemakaian harian (saldo lapangan berkurang). **Kitchen** membuat **UR** → kirim ke Logistic; **Operation** memantau progresnya.
+   - **Budget bulanan Kitchen (per lapangan):** Admin menetapkan budget reguler (berlaku tiap bulan sampai diubah) atau nominal khusus untuk satu bulan di menu **Budget Kitchen**. Saat UR dikirim, sistem mengestimasi nilainya dari harga master barang dan membandingkannya dengan sisa budget bulan itu.
+   - **Masih dalam budget:** UR langsung ke Logistic. **Melebihi sisa budget:** Kitchen diberi tahu lalu bisa mengirimnya sebagai **UR di luar budget (Unbudget Request)** ke Admin. Admin menyetujui (additional budget sebesar kekurangannya dicatat **hanya untuk bulan itu**, lalu UR diteruskan ke Logistic) atau menolak dengan catatan (UR tersimpan sebagai riwayat).
+   - Kitchen & Operation **tidak pernah melihat harga, estimasi, maupun nominal budget**, hanya status "dalam budget" / "di luar budget". Barang yang belum punya harga membuat UR tidak bisa dikirim sampai Admin melengkapi harganya.
+   - **Rekap & laporan** (Admin, Purchasing, Finance; PDF/Excel): penggunaan budget per bulan per lapangan, budget reguler vs additional, jumlah UR diajukan / dalam budget / di luar budget (disetujui, ditolak, menunggu), dan realisasi pembelian dari UR (nilai PO yang disetujui & nilai barang diterima gudang).
 2. **Logistic** mengevaluasi UR, lalu membuat **PR** (1 UR → 1 PR, atau PR estimasi tanpa UR) dengan acuan stok minimal & maksimal → kirim ke Purchasing.
 3. **Purchasing** memvalidasi PR (melihat stok gudang & lapangan), membuat **PO** (1 PR → 1 PO aktif) dengan vendor & harga → kirim ke Finance.
 4. **Finance** menyetujui, atau **menolak dengan catatan**. Finance **tidak bisa mengubah PO** (barang & jumlah selalu sesuai PR, harga dari master).

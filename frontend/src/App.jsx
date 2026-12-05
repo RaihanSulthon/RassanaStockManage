@@ -8,6 +8,7 @@ import FieldDetail from './pages/fields/FieldDetail'
 import FieldList from './pages/fields/FieldList'
 import Login from './pages/Login'
 import Payments from './pages/Payments'
+import BudgetPage from './pages/budget/BudgetPage'
 import UsageDetail from './pages/usage/UsageDetail'
 import UsageForm from './pages/usage/UsageForm'
 import UsageList from './pages/usage/UsageList'
@@ -117,6 +118,8 @@ function App() {
 
           <Route element={<ProtectedRoute roles={[ADMIN, PURCHASING, FINANCE]} />}>
             <Route path="/payments" element={<Payments />} />
+            {/* Budget bulanan Kitchen per lapangan + rekap (atur: Admin; lihat: Purchasing/Finance). Kitchen tidak melihat nominal. */}
+            <Route path="/budget" element={<BudgetPage />} />
           </Route>
 
           <Route element={<ProtectedRoute roles={[ADMIN]} />}>

@@ -6,6 +6,7 @@ use App\Http\Controllers\ExcessDeliveryController;
 use App\Http\Controllers\GoodsReceiptController;
 use App\Http\Controllers\GrafikController;
 use App\Http\Controllers\ItemController;
+use App\Http\Controllers\KitchenBudgetController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PaymentController;
@@ -71,9 +72,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/usages/export/{format}', [UsageController::class, 'export']);
     Route::apiResource('usages', UsageController::class)->only(['index', 'store', 'show']);
 
-    // ---------- UR ----------
+    // ---------- UR (Unbudget Request: UR di luar budget bulanan diperiksa Admin dulu) ----------
     Route::apiResource('user-requests', UserRequestController::class);
     Route::post('/user-requests/{user_request}/submit', [UserRequestController::class, 'submit']);
+    Route::get('/user-requests/{user_request}/budget-check', [UserRequestController::class, 'budgetCheck']);
+    Route::post('/user-requests/{user_request}/approve-budget', [UserRequestController::class, 'approveBudget']);
+    Route::post('/user-requests/{user_request}/reject-budget', [UserRequestController::class, 'rejectBudget']);
     Route::get('/user-requests/{user_request}/export/{format}', [UserRequestController::class, 'export']);
 
     // ---------- PR (Purchasing bisa mengembalikan PR ke Logistic untuk direvisi) ----------
@@ -132,6 +136,14 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/transfers/{transfer}/receive-late', [TransferController::class, 'receiveLate']);
     Route::post('/transfers/{transfer}/resolve', [TransferController::class, 'resolve']);
     Route::get('/transfers/{transfer}/export/{format}', [TransferController::class, 'export']);
+
+    // ---------- Budget bulanan Kitchen per lapangan (lihat: Admin/Purchasing/Finance; atur: Admin, dicek di controller) ----------
+    Route::get('/kitchen-budgets', [KitchenBudgetController::class, 'index']);
+    Route::get('/kitchen-budgets/history', [KitchenBudgetController::class, 'history']);
+    Route::get('/kitchen-budgets/report', [KitchenBudgetController::class, 'report']);
+    Route::get('/kitchen-budgets/report/export/{format}', [KitchenBudgetController::class, 'export']);
+    Route::post('/kitchen-budgets', [KitchenBudgetController::class, 'store']);
+    Route::delete('/kitchen-budgets/{kitchen_budget}', [KitchenBudgetController::class, 'destroy']);
 
     // ---------- Kelola user: hanya Admin ----------
     Route::middleware('role:admin')->group(function () {

@@ -3,8 +3,11 @@ import LineItemsEditor, { newLine } from '../../components/LineItemsEditor'
 import { Alert, Button, Card, ExportButtons, Field, Info, Loading, PageHeader, StatusBadge, Stepper, Timeline, inputClass } from '../../components/ui'
 import { Icon } from '../../components/icons'
 import { useAuth } from '../../context/AuthContext'
-import { formatDate, formatDateTime, formatQty, todayISO } from '../../lib/format'
-import { isFieldRole } from '../../lib/roles'
+import { formatDate, formatDateTime, formatMoney, formatMonth, formatQty, todayISO } from '../../lib/format'
+import { isFieldRole, isPrivileged } from '../../lib/roles'
+import api from '../../lib/api'
+import { confirmDialog, promptDialog } from '../../lib/dialog'
+import { toast } from '../../lib/toast'
 import { useApi, useItems } from '../../lib/hooks'
 import { bahanInfo } from '../../lib/items'
 import { useDocument } from '../../lib/useDocument'
@@ -31,6 +34,8 @@ const STEPS_DIRECT = ['Kitchen membuat UR', 'Logistic mengevaluasi', 'Dikirim ke
 const STEP_DIRECT = { draft: 0, submitted: 1, shipping: 3, discrepancy: 3, done: 4 }
 
 const PROGRESS_NOTE = {
+  pending_budget: ['warn', 'Permintaan ini melebihi budget bulanan lapangan dan sedang menunggu persetujuan tambahan anggaran dari Admin. Setelah disetujui, UR diteruskan ke Logistic.'],
+  rejected: ['error', 'UR di luar budget ini ditolak Admin dan tidak diproses. Buat UR baru bila masih dibutuhkan.'],
   submitted: ['info', 'UR sedang dievaluasi Logistic gudang.'],
   processing: ['info', 'Logistic sudah membuatkan PR. Barang sedang diproses untuk dipesan ke vendor.'],
   ordered: ['info', 'Barang sudah dipesan ke vendor dan sedang menunggu kedatangan di gudang.'],
@@ -55,6 +60,9 @@ export default function UrDetail() {
   const fieldStock = useApi(locId ? '/stock/balances' : null, { location_id: locId }).data?.data || {}
   const whId = user.role === 'logistic' ? doc?.warehouse?.id : null // stok gudang hanya untuk Logistic
   const whStock = useApi(whId ? '/stock/balances' : null, { location_id: whId }).data?.data || {}
+  // Cek budget sebelum dikirim (Kitchen hanya mendapat status dalam / di luar budget, tanpa angka).
+  const checkSig = doc?.can?.submit && !editing ? doc.items.map((i) => `${i.item_id}:${i.quantity}`).join(',') : null
+  const budgetCheck = useApi(checkSig !== null ? `/user-requests/${id}/budget-check` : null, { sig: checkSig })
 
   if (d.loading) return <Card><Loading /></Card>
   if (!isNew && !doc) return <Card><Alert>{d.message?.text}</Alert><Link to="/ur" className="link">← Kembali</Link></Card>
@@ -62,6 +70,54 @@ export default function UrDetail() {
   const can = doc?.can || {}
   const editable = isNew || (can.update && editing)
   const busy = d.busy !== ''
+  const showMoney = isPrivileged(user.role) && doc?.estimated_total != null
+  const overBudget = budgetCheck.data?.data?.within === false
+
+  const submit = async () => {
+    const ok = await confirmDialog(
+      overBudget
+        ? {
+            title: 'Kirim sebagai UR di luar budget?',
+            message: 'Permintaan ini melebihi sisa budget bulanan lapangan. UR akan dikirim ke Admin untuk diperiksa dan disetujui tambahan anggarannya. Setelah disetujui, UR diteruskan ke Logistic. Setelah dikirim, UR tidak bisa diubah lagi.',
+            tone: 'warning',
+            icon: 'warning',
+            confirmText: 'Ya, kirim ke Admin',
+          }
+        : { title: 'Kirim UR ke Logistic?', message: 'Logistic gudang akan memproses permintaan ini. Setelah dikirim, UR tidak bisa diubah lagi.', icon: 'mail', confirmText: 'Ya, kirim' },
+    )
+    if (!ok) return
+    d.run('submit', async () => {
+      const res = await api.post(`/user-requests/${id}/submit`, { confirm_unbudget: overBudget })
+      d.apply(res.data.data)
+      toast(res.data.data.status === 'pending_budget' ? 'UR terkirim ke Admin untuk persetujuan budget.' : 'UR terkirim ke Logistic.')
+    })
+  }
+
+  const approveBudget = async () => {
+    const note = await promptDialog({
+      title: 'Setujui UR di luar budget?',
+      message: `Tambahan anggaran ${formatMoney(doc.budget?.shortfall)} dicatat untuk bulan ini saja (tidak menambah budget reguler), lalu UR diteruskan ke Logistic.`,
+      label: 'Catatan (opsional)',
+      required: false,
+      tone: 'success',
+      icon: 'checkCircle',
+      confirmText: 'Setujui',
+    })
+    if (note === null) return
+    d.action('approve_budget', 'approve-budget', { body: { note: note || null }, ok: 'UR disetujui dan diteruskan ke Logistic.' })
+  }
+  const rejectBudget = async () => {
+    const note = await promptDialog({
+      title: 'Tolak UR di luar budget?',
+      message: 'UR tidak diproses dan tersimpan sebagai riwayat. Kitchen diberi tahu alasannya.',
+      label: 'Alasan ditolak',
+      tone: 'danger',
+      icon: 'x',
+      confirmText: 'Tolak',
+    })
+    if (note === null) return
+    d.action('reject_budget', 'reject-budget', { body: { note }, ok: 'UR ditolak.' })
+  }
 
   return (
     <div className="space-y-4">
@@ -70,7 +126,9 @@ export default function UrDetail() {
         title={isNew ? 'UR Baru' : `User Request ${doc.number}`}
         subtitle={!isNew && (
           <span className="flex items-center gap-2">
-            <StatusBadge status={doc.progress} label={doc.progress_label} /> {doc.field?.name} → Gudang {doc.warehouse?.name}
+            <StatusBadge status={doc.progress} label={doc.progress_label} />
+            {doc.is_unbudget && <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-600/25">Di luar budget</span>}
+            {doc.field?.name} → Gudang {doc.warehouse?.name}
           </span>
         )}
       >
@@ -85,7 +143,11 @@ export default function UrDetail() {
             const viaPr = !!doc.purchase_requisition
             const steps = viaPr ? STEPS_PR : STEPS_DIRECT
             const current = (viaPr ? STEP_PR : STEP_DIRECT)[doc.progress] ?? 1
-            return <Stepper steps={steps} current={current} done={current >= steps.length} />
+            if (!doc.is_unbudget) return <Stepper steps={steps} current={current} done={current >= steps.length} />
+            // UR di luar budget: ada langkah persetujuan Admin sebelum ke Logistic.
+            const withAdmin = [steps[0], 'Persetujuan Admin (di luar budget)', ...steps.slice(1)]
+            const cur = ['pending_budget', 'rejected'].includes(doc.progress) ? 1 : current + 1
+            return <Stepper steps={withAdmin} current={cur} done={cur >= withAdmin.length} />
           })()}
           <dl className="mt-5 grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2 lg:grid-cols-4">
             <Info label="Dibuat oleh">{doc.creator?.name}</Info>
@@ -96,6 +158,19 @@ export default function UrDetail() {
                 : isFieldRole(user.role) ? doc.purchase_requisition.number
                   : <Link className="link" to={`/pr/${doc.purchase_requisition.id}`}>{doc.purchase_requisition.number}</Link>}
             </Info>
+            {doc.budget_month && <Info label="Budget">{doc.is_unbudget ? 'Di luar budget' : 'Dalam budget'}</Info>}
+            {doc.budget_review && (
+              <Info label={doc.budget_review.approved ? 'Disetujui Admin' : 'Ditolak Admin'}>
+                {doc.budget_review.user?.name} · {formatDateTime(doc.budget_review.at)}
+                {doc.budget_review.note && <span className="block text-slate-600">{doc.budget_review.note}</span>}
+              </Info>
+            )}
+            {showMoney && <Info label="Estimasi nilai (harga master)">{formatMoney(doc.estimated_total)}</Info>}
+            {showMoney && doc.is_unbudget && (
+              <Info label="Additional budget">
+                {doc.additional_budget != null ? formatMoney(doc.additional_budget) : <span className="text-amber-700">diminta {formatMoney(doc.requested_additional)}</span>}
+              </Info>
+            )}
           </dl>
           {doc.transfers?.length > 0 && (
             <div className="mt-3 text-sm text-slate-600">
@@ -111,6 +186,12 @@ export default function UrDetail() {
       <Card>
         <Alert kind={d.message?.kind}>{d.message?.text}</Alert>
         {!isNew && PROGRESS_NOTE[doc.progress] && <Alert kind={PROGRESS_NOTE[doc.progress][0]}>{PROGRESS_NOTE[doc.progress][1]}</Alert>}
+        {can.submit && !editing && (
+          budgetCheck.error ? <Alert>{budgetCheck.error}</Alert>
+            : budgetCheck.data?.data?.within === true ? <Alert kind="ok">Permintaan ini masih dalam budget bulan ini.</Alert>
+              : overBudget ? <Alert kind="warn">Permintaan ini melebihi sisa budget bulan ini. Anda tetap bisa mengirimnya sebagai UR di luar budget: Admin akan memeriksa dan memutuskan tambahan anggarannya. Atau kurangi jumlah barang lewat Edit.</Alert>
+                : null
+        )}
 
         <div className="mb-5 grid gap-4 sm:grid-cols-3">
           {isNew && fields.length > 1 && (
@@ -138,6 +219,12 @@ export default function UrDetail() {
           errors={d.errors}
           qtyLabel="Jumlah diminta"
           extraColumns={[
+            ...(showMoney && !editable
+              ? [
+                  { label: 'Harga satuan', className: 'text-right', render: (r) => formatMoney(doc.items.find((i) => i.item_id === Number(r.item_id))?.unit_price) },
+                  { label: 'Estimasi', className: 'text-right', render: (r) => formatMoney((Number(r.quantity) || 0) * (doc.items.find((i) => i.item_id === Number(r.item_id))?.unit_price || 0)) },
+                ]
+              : []),
             { label: 'Saldo lapangan', className: 'text-right', render: (r) => <span className="text-slate-500">{r.item_id ? formatQty(fieldStock[r.item_id] ?? 0) : '-'}</span> },
             ...(whId ? [{ label: 'Stok gudang', className: 'text-right', render: (r) => <span className="text-slate-500">{formatQty(whStock[r.item_id] ?? 0)}</span> }] : []),
           ]}
@@ -157,8 +244,8 @@ export default function UrDetail() {
             {can.submit && (
               <>
                 <span className="mr-auto text-sm text-slate-500">Pastikan data sudah benar. Klik Edit di atas jika masih perlu diubah.</span>
-                <Button disabled={busy} onClick={() => d.action('submit', 'submit', { confirm: { title: 'Kirim UR ke Logistic?', message: 'Logistic gudang akan memproses permintaan ini. Setelah dikirim, UR tidak bisa diubah lagi.', icon: 'mail', confirmText: 'Ya, kirim' }, ok: 'UR terkirim ke Logistic.' })}>
-                  {d.busy === 'submit' ? 'Mengirim...' : 'Kirim ke Logistic'}
+                <Button disabled={busy || budgetCheck.loading} onClick={submit}>
+                  {d.busy === 'submit' ? 'Mengirim...' : overBudget ? 'Kirim ke Admin (Di Luar Budget)' : 'Kirim ke Logistic'}
                 </Button>
               </>
             )}
@@ -167,6 +254,27 @@ export default function UrDetail() {
           </div>
         )}
       </Card>
+
+      {!isNew && can.approve_budget && doc.budget && (
+        <Card>
+          <h2 className="mb-1 text-base font-semibold text-slate-900">Persetujuan UR di luar budget</h2>
+          <p className="mb-4 text-sm text-slate-500">
+            Posisi budget {doc.field?.name} bulan {formatMonth(doc.budget.month)}. Bila disetujui, tambahan anggaran sebesar kekurangan dicatat hanya untuk bulan ini, lalu UR diteruskan ke Logistic.
+          </p>
+          <dl className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
+            <Info label={doc.budget.regular_source === 'override' ? 'Budget bulan ini (khusus)' : 'Budget reguler'}>{doc.budget.configured ? formatMoney(doc.budget.regular) : <span className="text-amber-700">Belum ditetapkan</span>}</Info>
+            <Info label="Additional bulan ini">{formatMoney(doc.budget.additional)}</Info>
+            <Info label="Terpakai">{formatMoney(doc.budget.used)}</Info>
+            <Info label="Sisa budget">{formatMoney(doc.budget.remaining)}</Info>
+            <Info label="Estimasi UR ini">{formatMoney(doc.estimated_total)}</Info>
+            <Info label="Additional yang dicatat"><span className="font-semibold text-amber-700">{formatMoney(doc.budget.shortfall)}</span></Info>
+          </dl>
+          <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
+            <Button variant="danger" disabled={busy} onClick={rejectBudget}>Tolak</Button>
+            <Button variant="success" disabled={busy} onClick={approveBudget}>Setujui & Teruskan ke Logistic</Button>
+          </div>
+        </Card>
+      )}
 
       {!isNew && <Timeline logs={doc.logs} />}
     </div>

@@ -16,6 +16,16 @@ export const formatDateTime = (d) =>
     ? new Date(d).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
     : '-'
 
+// Bulan "YYYY-MM" -> "Desember 2026"
+export const formatMonth = (ym) =>
+  ym ? new Date(`${ym}-01T00:00:00`).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }) : '-'
+
+// Bulan lokal sekarang (YYYY-MM)
+export const thisMonth = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
 // Tanggal lokal hari ini (YYYY-MM-DD), bukan UTC
 export const todayISO = () => {
   const d = new Date()
@@ -63,6 +73,7 @@ export const STATUS_STYLES = {
   pending_approval: 'bg-amber-50 text-amber-800 ring-amber-600/25',
   revision: 'bg-red-50 text-red-700 ring-red-600/20',
   rejected: 'bg-red-50 text-red-700 ring-red-600/20',
+  pending_budget: 'bg-amber-50 text-amber-800 ring-amber-600/25',
   approved: 'bg-blue-50 text-blue-700 ring-blue-600/20',
   sent: 'bg-indigo-50 text-indigo-700 ring-indigo-600/20',
   partially_received: 'bg-orange-50 text-orange-700 ring-orange-600/25',
@@ -88,6 +99,8 @@ export const STATUS_STYLES = {
 
 /** Filter progres UR (urutan sesuai alur). */
 export const UR_PROGRESS = [
+  ['pending_budget', 'Menunggu persetujuan Admin (di luar budget)'],
+  ['rejected', 'Ditolak Admin'],
   ['submitted', 'Menunggu Logistic'],
   ['processing', 'Diproses (PR dibuat)'],
   ['ordered', 'Dipesan ke vendor'],

@@ -32,7 +32,15 @@ export default function UrList() {
         { label: 'Dikirim', render: (r) => formatDateTime(r.submitted_at) },
         { label: 'Dibutuhkan', render: (r) => formatDate(r.needed_date) },
         { label: 'Item', render: (r) => r.items_count },
-        { label: 'Status', render: (r) => <StatusBadge status={r.progress} label={r.progress_label} /> },
+        {
+          label: 'Status',
+          render: (r) => (
+            <>
+              <StatusBadge status={r.progress} label={r.progress_label} />
+              {r.is_unbudget && <span className="mt-1 block text-xs text-amber-700">Di luar budget</span>}
+            </>
+          ),
+        },
         {
           label: 'PR',
           render: (r) =>

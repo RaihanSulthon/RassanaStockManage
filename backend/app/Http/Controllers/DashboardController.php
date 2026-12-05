@@ -40,6 +40,7 @@ class DashboardController extends Controller
                 if ($u->role === Role::User) {
                     $tasks[] = ['label' => 'UR masih draft', 'count' => UserRequest::whereIn('field_id', $mine)->where('status', RequestStatus::Draft->value)->count(), 'url' => '/ur?status=draft'];
                 }
+                $tasks[] = ['label' => 'UR di luar budget menunggu persetujuan Admin', 'count' => UserRequest::whereIn('field_id', $mine)->where('status', RequestStatus::PendingBudget->value)->count(), 'url' => '/ur?status=pending_budget', 'info' => true];
                 break;
             case Role::Logistic:
                 $tasks[] = ['label' => 'UR menunggu evaluasi', 'count' => UserRequest::whereIn('warehouse_id', $mine)->where('status', RequestStatus::Submitted->value)->doesntHave('purchaseRequisition')->doesntHave('transfers')->count(), 'url' => '/ur?status=submitted'];
@@ -68,6 +69,8 @@ class DashboardController extends Controller
             case Role::Admin:
                 $tasks[] = ['label' => 'PO menunggu approval', 'count' => PurchaseOrder::where('status', PoStatus::PendingApproval->value)->count(), 'url' => '/po?status=pending_approval', 'info' => true];
                 $tasks[] = ['label' => 'Berita acara kelebihan barang menunggu tanda tangan Admin', 'count' => ExcessDelivery::where('status', ExcessStatus::PendingApproval->value)->count(), 'url' => '/excess?status=pending_approval'];
+                $tasks[] = ['label' => 'UR di luar budget menunggu persetujuan', 'count' => UserRequest::where('status', RequestStatus::PendingBudget->value)->count(), 'url' => '/ur?status=pending_budget'];
+                $tasks[] = ['label' => 'Lapangan belum punya budget Kitchen', 'count' => Location::where('type', LocationType::Field->value)->where('is_active', true)->whereNotIn('id', \App\Models\KitchenBudget::select('field_id'))->count(), 'url' => '/budget'];
                 $tasks[] = ['label' => 'Barang tanpa harga', 'count' => Item::where('is_active', true)->whereNull('price')->count(), 'url' => '/warehouses'];
                 $tasks[] = ['label' => 'Akun Logistic/Operation/Kitchen belum punya lokasi', 'count' => \App\Models\User::whereIn('role', [Role::Logistic->value, Role::Operation1->value, Role::User->value])->doesntHave('locations')->count(), 'url' => '/users'];
                 break;

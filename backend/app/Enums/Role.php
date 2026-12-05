@@ -12,7 +12,8 @@ namespace App\Enums;
  *  - Finance                     : approval PO (tidak bisa mengubah PO; bila tidak sesuai, tolak dengan catatan agar
  *                                  Purchasing merevisi), pembayaran ke vendor (termasuk hutang kelebihan barang).
  *  - Admin                       : kelola user & lokasi, kelola barang/bahan + harga, ubah stok manual, approve berita acara
- *                                  kelebihan barang, tutup PO (darurat), lihat semua data.
+ *                                  kelebihan barang, tutup PO (darurat), tetapkan budget bulanan Kitchen per lapangan &
+ *                                  setujui/tolak UR di luar budget (additional budget), lihat semua data.
  *  User & Operation1 tidak bisa melihat stok gudang sama sekali.
  *  Kontrol stok & master barang sepenuhnya di Admin: Ubah Stok (gudang & lapangan), tambah/ubah/hapus
  *  barang & bahan (termasuk stok awal) dan harga barang hanya Admin. Role lain hanya melihat
